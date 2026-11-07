@@ -1,8 +1,10 @@
+%include "percpu.inc"
 extern isr_keyboard
 extern smap_entry
 
 global irq1_stub
 irq1_stub:
+    SWAPGS_IF_USER 8        ; (from a program: GS = this core's data, core/percpu.inc)
     call smap_entry         ; (AC off: no access to program memory, sys/smp.h)
     push rax
     push rcx
@@ -46,6 +48,7 @@ irq1_stub:
     pop rcx
     pop rax
 
+    SWAPGS_EXIT_IF_USER 8        ; (back to a program: its GS)
     iretq
 
 extern isr_timer       ; Your C handler for timer interrupt
@@ -53,6 +56,7 @@ extern user_check_interrupt
 
 global irq0_stub
 irq0_stub:
+    SWAPGS_IF_USER 8        ; (from a program: GS = this core's data, core/percpu.inc)
     call smap_entry         ; (AC off: no access to program memory, sys/smp.h)
     ; Save all general-purpose registers
     push rax
@@ -109,12 +113,14 @@ irq0_stub:
     pop rcx
     pop rax
 
+    SWAPGS_EXIT_IF_USER 8        ; (back to a program: its GS)
     iretq
 
 extern nic_handle_irq
 
 global irq_nic_stub
 irq_nic_stub:
+    SWAPGS_IF_USER 8        ; (from a program: GS = this core's data, core/percpu.inc)
     call smap_entry         ; (AC off: no access to program memory, sys/smp.h)
     push rax
     push rcx
@@ -160,6 +166,7 @@ irq_nic_stub:
     pop rcx
     pop rax
 
+    SWAPGS_EXIT_IF_USER 8        ; (back to a program: its GS)
     iretq
 
 extern mouse_irq
@@ -167,6 +174,7 @@ extern mouse_irq
 ; IRQ 12: the PS/2 mouse (slave PIC).
 global irq_mouse_stub
 irq_mouse_stub:
+    SWAPGS_IF_USER 8        ; (from a program: GS = this core's data, core/percpu.inc)
     call smap_entry         ; (AC off: no access to program memory, sys/smp.h)
     push rax
     push rcx
@@ -211,6 +219,7 @@ irq_mouse_stub:
     pop rcx
     pop rax
 
+    SWAPGS_EXIT_IF_USER 8        ; (back to a program: its GS)
     iretq
 
 ; Spurious interrupts from the 8259 PICs. When a device drops its interrupt

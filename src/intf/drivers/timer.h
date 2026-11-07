@@ -23,6 +23,10 @@ void timer_add_poll_hook(void (*hook)(void));
 /* Called on every timer interrupt (1 kHz) with the kernel lock free, so it
  * may skip a round: for quick work only (the pointer). */
 void timer_set_fast_hook(void (*hook)(void));
-uint32_t timer_ms(void);       // milliseconds since the timer started (1 kHz)
+uint32_t timer_ms(void);       // milliseconds since the timer started (from the TSC where it can)
+uint64_t timer_tsc_khz(void);  // the TSC's rate, 0 if the clock counts timer interrupts
+const char *timer_clock_source(void);
+/* For SYSTEM_CLOCK: ms = ((tsc - base) * mult) >> 64. 0 if the clock counts interrupts. */
+int timer_clock_params(uint64_t *base, uint64_t *mult);
 
 #endif

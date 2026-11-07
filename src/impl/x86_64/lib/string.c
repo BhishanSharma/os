@@ -196,29 +196,26 @@ int kstr_contains(const char *haystack, const char *needle) {
     return 0; // not found
 }
 
-// The attribute stops GCC from "optimising" these loops into a call to
-// memcpy/memcmp itself, which would be infinite recursion.
-__attribute__((optimize("no-tree-loop-distribute-patterns")))
+// REP MOVSB: on every CPU since Ivy Bridge (ERMS, and FSRM since Ice Lake)
+// the microcode moves whole cache lines, tens of bytes a cycle; the byte loop
+// it replaces moved one. Every page copy, pipe, file read and frame goes
+// through here. (The kernel runs with DF clear: every entry does CLD.)
 void* memcpy(void* dest, const void* src, size_t n) {
-    unsigned char* d = (unsigned char*)dest;
-    const unsigned char* s = (const unsigned char*)src;
-    while (n--) {
-        *d++ = *s++;
-    }
+    void* d = dest;
+    __asm__ volatile("rep movsb" : "+D"(d), "+S"(src), "+c"(n) : : "memory");
     return dest;
 }
 
+// Forwards (REP MOVSB) unless the destination starts inside the source;
+// then backwards a byte at a time (STD + REP MOVSB is not the fast kind).
 __attribute__((optimize("no-tree-loop-distribute-patterns")))
 void* memmove(void* dest, const void* src, size_t n) {
     unsigned char* d = (unsigned char*)dest;
     const unsigned char* s = (const unsigned char*)src;
-    if ((uintptr_t)d <= (uintptr_t)s) {
-        for (size_t i = 0; i < n; ++i) d[i] = s[i];
-    } else {
-        while (n) {
-            --n;
-            d[n] = s[n];
-        }
+    if ((uintptr_t)d <= (uintptr_t)s || (uintptr_t)d >= (uintptr_t)s + n) return memcpy(dest, src, n);
+    while (n) {
+        --n;
+        d[n] = s[n];
     }
     return dest;
 }

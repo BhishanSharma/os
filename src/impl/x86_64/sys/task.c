@@ -186,10 +186,10 @@ task_t *task_create_user(const char *name, uint64_t root, uint64_t entry, uint64
 
     // iretq frame for task_start_user: rip, cs, rflags, rsp, ss.
     uint64_t *top = (uint64_t *)t->kstack_top;
-    *--top = 0x33;              // ss: user data, RPL 3
+    *--top = USER_SS;           // ss: user data, RPL 3
     *--top = user_sp;
     *--top = 0x202;             // rflags: IF
-    *--top = 0x2B;              // cs: user code, RPL 3
+    *--top = USER_CS;           // cs: user code, RPL 3
     *--top = entry;
     initial_stack(t, top, task_start_user, 0);
     t->state = TASK_READY;
@@ -355,6 +355,9 @@ void task_exit(int code) {
     task_t *me = task_current();
     me->exit_code = code;
     me->state = TASK_ZOMBIE;
+    task_wakeup(task_ended_chan(me));               /* wait() for this one */
+    task_t *parent = task_by_pid(me->parent);
+    if (parent) task_wakeup(task_child_chan(parent));   /* wait() for any child */
     paging_switch(paging_kernel_root());
     schedule();
     kpanic("a finished task was scheduled again");

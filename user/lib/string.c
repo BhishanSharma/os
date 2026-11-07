@@ -58,27 +58,26 @@ char *strstr(const char *haystack, const char *needle) {
     return n ? 0 : (char *)haystack;
 }
 
+/* REP MOVSB / REP STOSB: the CPU's fast-string microcode (ERMS) moves whole
+ * cache lines, where a byte loop moves one byte a cycle. (The ABI keeps DF
+ * clear at every call.) */
 void *memcpy(void *dst, const void *src, size_t n) {
-    unsigned char *d = dst;
-    const unsigned char *s = src;
-    while (n--) *d++ = *s++;
+    void *d = dst;
+    __asm__ volatile("rep movsb" : "+D"(d), "+S"(src), "+c"(n) : : "memory");
     return dst;
 }
 
 void *memmove(void *dst, const void *src, size_t n) {
     unsigned char *d = dst;
     const unsigned char *s = src;
-    if (d < s) {
-        while (n--) *d++ = *s++;
-    } else {
-        while (n--) d[n] = s[n];
-    }
+    if (d <= s || d >= s + n) return memcpy(dst, src, n);   /* no overlap that forwards would spoil */
+    while (n--) d[n] = s[n];
     return dst;
 }
 
 void *memset(void *dst, int c, size_t n) {
-    unsigned char *d = dst;
-    while (n--) *d++ = (unsigned char)c;
+    void *d = dst;
+    __asm__ volatile("rep stosb" : "+D"(d), "+c"(n) : "a"(c) : "memory");
     return dst;
 }
 

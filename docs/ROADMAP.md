@@ -147,6 +147,21 @@ clock). Every core's idle task now waits outside the kernel lock (only
 core 0's did). Cuts: no port multipliers, CD/DVD or 4Kn disks; no
 AMD P-states (CPPC); no tickless idle (the 1 ms tick still wakes each core).
 
+Performance, measured against Linux on the same virtual machine
+(`tests/bench`, docs/PERFORMANCE.md): `wait()` is woken by its child's end
+(it slept 10-20 ms between looks); system calls by SYSCALL/SYSRET; each
+core's data behind GS (SWAPGS at every way in and out of ring 3), so
+`cpu_index()` is one load, not an RDTSCP; `rep movsb`/`rep stosb` copies in the
+kernel and the C library (byte loops); the clock from the TSC at a rate the
+hypervisor, CPUID 0x15 or the PIT gives (counting interrupts fell 30% behind
+under a hypervisor), and programs read it without a system call
+(`SYSTEM_CLOCK`); freed pages handed out first; 64 KiB pipes copied whole;
+`bklstat`'s hold times only when asked. Cuts: no page cache or directory
+entry cache (`open` and `stat` are where Linux is still well ahead), no PCID,
+no IPI to wake an idle core (a task woken for an idle core waits for its
+next tick), mlibc programs (bash, Vim, Ladybird) still enter by `int 0x80`
+and ask the kernel for the time until the toolchain image is rebuilt.
+
 Each stage below is the *lean* version: the smallest design that gives the
 macOS-style structure, with the cuts written down. One stage per working
 session; it ends with `make test` + `make test-os` green, a USB stick, one

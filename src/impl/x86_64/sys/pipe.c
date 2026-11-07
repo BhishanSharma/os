@@ -1,11 +1,11 @@
-// pipe.c - pipes: a 16 KiB ring, readers and writers wait on it (sys/pipe.h)
+// pipe.c - pipes: a 64 KiB ring, readers and writers wait on it (sys/pipe.h)
 #include "sys/pipe.h"
 #include "sys/task.h"
 #include "sys/process.h"
 #include "drivers/heap.h"
 #include "lib/string.h"
 
-#define PIPE_SIZE 16384
+#define PIPE_SIZE 65536                  /* Linux's default too: fewer turns for a big writer */
 
 struct pipe {
     uint8_t buf[PIPE_SIZE];
@@ -67,13 +67,13 @@ int64_t pipe_read(pipe_t *p, void *buf, uint64_t len) {
         if (process_interrupted() || process_signal_pending()) return -1;
         task_block(p, 100);
     }
-    uint64_t n = 0;
-    uint8_t *out = buf;
-    while (n < len && p->count) {
-        out[n++] = p->buf[p->head];
-        p->head = (p->head + 1) % PIPE_SIZE;
-        p->count--;
-    }
+    /* At most two copies: up to the ring's end, then from its start. */
+    uint64_t n = len < p->count ? len : p->count;
+    uint64_t first = PIPE_SIZE - p->head < n ? PIPE_SIZE - p->head : n;
+    memcpy(buf, p->buf + p->head, first);
+    memcpy((uint8_t *)buf + first, p->buf, n - first);
+    p->head = (uint32_t)((p->head + n) % PIPE_SIZE);
+    p->count -= (uint32_t)n;
     wake(p);                       /* room for the writer */
     return (int64_t)n;
 }
@@ -97,10 +97,13 @@ int64_t pipe_write(pipe_t *p, const void *buf, uint64_t len) {
             task_block(p, 100);
             continue;
         }
-        while (done < len && p->count < PIPE_SIZE) {
-            p->buf[(p->head + p->count) % PIPE_SIZE] = in[done++];
-            p->count++;
-        }
+        uint64_t n = len - done < PIPE_SIZE - p->count ? len - done : PIPE_SIZE - p->count;
+        uint32_t tail = (p->head + p->count) % PIPE_SIZE;
+        uint64_t first = PIPE_SIZE - tail < n ? PIPE_SIZE - tail : n;
+        memcpy(p->buf + tail, in + done, first);
+        memcpy(p->buf, in + done + first, n - first);
+        p->count += (uint32_t)n;
+        done += n;
         wake(p);                   /* data for the reader */
     }
     return (int64_t)done;

@@ -36,17 +36,15 @@ static void wrmsr(uint32_t msr, uint64_t v) {
 
 int smp_cpu_count(void) { return ncpus; }
 
+/* GS is this core's struct cpu_local while the kernel runs (core/gdt.c,
+ * core/percpu.inc): one load. (It was an RDTSCP, some 30-40 cycles, and a
+ * system call asks it many times.) Volatile: a task that blocked may go on
+ * on another core. */
 int cpu_index(void) {
     if (!smp_on) return 0;
-    if (have_rdtscp) {                              /* TSC_AUX holds the core's number */
-        uint32_t aux, lo, hi;
-        __asm__ volatile("rdtscp" : "=c"(aux), "=a"(lo), "=d"(hi));
-        return (int)aux;
-    }
-    uint32_t id = apic_id();
-    for (int i = 0; i < ncpus; i++)
-        if (cpu_apic[i] == id) return i;
-    return 0;
+    int i;
+    __asm__ volatile("movl %%gs:16, %0" : "=r"(i));
+    return i;
 }
 
 /* ---- The big kernel lock ---------------------------------------------------------- */
@@ -59,7 +57,9 @@ static void tlb_catch_up(int me);
  * user program outside any (its page faults, its timer ticks), an idle core,
  * a kernel task (the shell, logd), or before tasks. The scheduler moves the
  * time to the next task at each switch. Only the owner writes st_since and
- * st_slot. */
+ * st_slot. The hold times cost two TSC reads on every take of the lock (each
+ * system call): they are counted only from `bklstat reset` on (st_timing)
+ * until `bklstat off`; the waits, read only when there is a wait, always. */
 #define SL_USER  96                        /* (after the system calls' numbers) */
 #define SL_IDLE  97
 #define SL_KTASK 98
@@ -68,6 +68,7 @@ static void tlb_catch_up(int me);
 static uint64_t st_held[BKL_SLOTS], st_takes[BKL_SLOTS], st_wait[BKL_SLOTS];
 static uint64_t st_spin[MAX_CPUS], st_waits[MAX_CPUS], st_got[MAX_CPUS];
 static uint64_t st_since, st_tsc0;
+static int st_timing;
 static uint32_t st_ms0;
 static int st_slot;
 
@@ -116,20 +117,24 @@ static void bkl_acquire(int me) {
         st_wait[holder_slot()] += spun;
     }
     st_got[me]++;
-    st_since = tsc_now();
-    st_slot = holder_slot();
+    if (st_timing) {
+        st_since = tsc_now();
+        st_slot = holder_slot();
+    }
 }
 
 static void bkl_release(void) {
-    st_held[st_slot] += tsc_now() - st_since;
-    st_takes[st_slot]++;
+    if (st_timing) {
+        st_held[st_slot] += tsc_now() - st_since;
+        st_takes[st_slot]++;
+    }
     __atomic_store_n(&bkl_owner, -1, __ATOMIC_RELEASE);
 }
 
 /* The scheduler switched tasks with the lock held: from now on it is held
  * for the task that runs. */
 void bkl_switched(void) {
-    if (!smp_on || bkl_owner != cpu_index()) return;
+    if (!smp_on || !st_timing || bkl_owner != cpu_index()) return;
     uint64_t now = tsc_now();
     st_held[st_slot] += now - st_since;
     st_since = now;
@@ -176,6 +181,8 @@ const char *const bkl_sys_names[SL_USER] = {
     [77] = "rename", [78] = "sandbox", [79] = "job", [80] = "poll"
 };
 
+void bkl_stats_timing_off(void) { st_timing = 0; }
+
 void bkl_stats_print(int reset) {
     uint32_t ms = timer_ms() - st_ms0;
     uint64_t cycles = tsc_now() - st_tsc0;
@@ -187,8 +194,12 @@ void bkl_stats_print(int reset) {
         kprintf("  core %d: waited %lu ms (%lu.%lu%%) in %lu waits; took it %lu times\n", i, w,
                 ms ? w * 100 / ms : 0, ms ? w * 1000 / ms % 10 : 0, st_waits[i], st_got[i]);
     }
-    kprintf("  held, by what the task on that core was doing:\n");
-    top_slots(st_held, st_takes, per_ms, ms, 14);
+    if (st_timing) {
+        kprintf("  held, by what the task on that core was doing:\n");
+        top_slots(st_held, st_takes, per_ms, ms, 14);
+    } else {
+        kprintf("  (who held it how long: counted from `bklstat reset` on)\n");
+    }
     kprintf("  waited for, by what the waiting task was doing:\n");
     top_slots(st_wait, 0, per_ms, ms, 10);
     if (reset) {
@@ -197,8 +208,13 @@ void bkl_stats_print(int reset) {
         for (int i = 0; i < MAX_CPUS; i++) st_spin[i] = st_waits[i] = st_got[i] = 0;
         st_tsc0 = tsc_now();
         st_ms0 = timer_ms();
+        if (smp_on && !st_timing) {                 /* (this core holds the lock: the owner's fields are ours) */
+            st_since = st_tsc0;
+            st_slot = holder_slot();
+            st_timing = 1;
+        }
         __asm__ volatile("sti");
-        kprintf("  (counting again from now)\n");
+        kprintf("  (counting again from now, hold times too; `bklstat off` stops those)\n");
     }
 }
 

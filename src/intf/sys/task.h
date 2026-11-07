@@ -81,6 +81,11 @@ task_t *task_create_frame(const char *name, uint64_t root, const struct exc_fram
  * lock, and loop: a wake-up is a hint, not a promise. */
 int task_block(const void *chan, uint32_t timeout_ms);
 void task_wakeup(const void *chan);
+/* What a waiter for a task's end blocks on: that task (task_ended_chan), or
+ * any child of a parent (task_child_chan). task_exit wakes both at once, so a
+ * wait() returns when the child ends, not at the waiter's next poll. */
+static inline const void *task_ended_chan(const task_t *t) { return (const char *)t + 1; }
+static inline const void *task_child_chan(const task_t *parent) { return (const char *)parent + 2; }
 void task_interrupt(task_t *t);            /* wake it from any sleep (kill) */
 
 /* A lock that sleeps: the holder may wait (disk, network) without holding

@@ -23,7 +23,19 @@ void *sbrk(long increment) {
 }
 
 void sleep_ms(unsigned long ms)                 { os_syscall(SYS_SLEEP, (long)ms, 0, 0); }
-unsigned long uptime_ms(void)                   { return (unsigned long)os_syscall(SYS_UPTIME, 0, 0, 0); }
+/* Read from the TSC here, without a system call, at the rate the kernel gives
+ * once (SYSTEM_CLOCK); a kernel whose clock counts interrupts gets asked. */
+static struct os_clock clock_params;
+static int clock_mode;                           /* 0 not asked yet, 1 the TSC, -1 the system call */
+unsigned long uptime_ms(void) {
+    if (clock_mode == 0)
+        clock_mode = os_syscall(SYS_SYSTEM, SYSTEM_CLOCK, (long)&clock_params, 0) == 0 ? 1 : -1;
+    if (clock_mode < 0) return (unsigned long)os_syscall(SYS_UPTIME, 0, 0, 0);
+    unsigned int lo, hi;
+    __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi));
+    unsigned long d = ((unsigned long)hi << 32 | lo) - clock_params.tsc_base;
+    return (unsigned int)(((unsigned __int128)d * clock_params.ms_mult) >> 64);
+}
 int gettime(struct os_time *t)                  { return (int)os_syscall(SYS_TIME, (long)t, 0, 0); }
 int gettime_utc(struct os_time *t)              { return (int)os_syscall(SYS_TIME, (long)t, 1, 0); }
 int getkey(void)                                { return (int)os_syscall(SYS_GETKEY, 0, 0, 0); }

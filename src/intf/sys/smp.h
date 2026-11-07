@@ -38,8 +38,11 @@ int bkl_drop(void);
 void bkl_take(int depth);
 
 /* `bklstat`: how long each core waited for the lock, and who held it how
- * long (by the system call its task was in). reset: start counting again. */
+ * long (by the system call its task was in). reset: start counting again,
+ * hold times too (they cost every system call two TSC reads, so they are
+ * off until then); bkl_stats_timing_off: `bklstat off`. */
 void bkl_stats_print(int reset);
+void bkl_stats_timing_off(void);
 
 /* Wait for an interrupt, letting other cores into the kernel meanwhile.
  * Use instead of `hlt` in kernel code. Turns interrupts on. */

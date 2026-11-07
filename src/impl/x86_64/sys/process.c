@@ -16,6 +16,7 @@
 #include "sys/shell.h"
 #include "sys/sysinfo.h"
 #include "core/exceptions.h"
+#include "core/gdt.h"
 #include "drivers/paging.h"
 #include "drivers/memory.h"
 #include "drivers/heap.h"
@@ -1699,7 +1700,7 @@ static int wait_for(task_t *t, int foreground) {
             check_killed();
         }
         if (me->pid == 1) process_reap_orphans();
-        keyboard_idle();       // status bar, then sleep a tick
+        keyboard_idle_until(task_ended_chan(t));   // status bar, then until it ends (a tick at most)
     }
     if (foreground && foreground_pid == pid) foreground_pid = previous;
     if (interrupted) keyboard_flush();   // the Ctrl+C has been dealt with
@@ -1926,7 +1927,7 @@ static int64_t sys_wait(int64_t pid, uint64_t status_ptr, uint64_t flags) {
         }
         if (flags & WAIT_NOHANG) return 0;
         check_killed();
-        task_sleep(20);
+        task_block(task_child_chan(me), 20);       /* a child's end wakes it (stops: the 20 ms) */
     }
 }
 
@@ -2509,10 +2510,10 @@ static int64_t sys_exec(struct exc_frame *f, uint64_t path_ptr, uint64_t argv_pt
     paging_free_address_space(old);
     memset(f, 0, sizeof(*f));
     f->rip = entry;
-    f->cs = 0x2B;
+    f->cs = USER_CS;
     f->rflags = 0x202;
     f->rsp = sp;
-    f->ss = 0x33;
+    f->ss = USER_SS;
     return 0;
 }
 
@@ -2526,10 +2527,10 @@ static int64_t sys_thread(uint64_t entry, uint64_t arg, uint64_t stack) {
     struct exc_frame tf;
     memset(&tf, 0, sizeof(tf));
     tf.rip = entry;
-    tf.cs = 0x2B;
+    tf.cs = USER_CS;
     tf.rflags = 0x202;
     tf.rsp = (stack & ~(uint64_t)15) - 8;               /* as if called: entry sees rsp = 8 mod 16 */
-    tf.ss = 0x33;
+    tf.ss = USER_SS;
     tf.rdi = arg;
     task_t *t = task_create_frame(me->name, p->root, &tf);
     if (!t) return SYSERR_AGAIN;
@@ -2782,8 +2783,8 @@ static void sys_sigreturn(struct exc_frame *f, uint64_t ptr) {
     /* iretq to a kernel or non-canonical address faults in the kernel (a panic):
      * a program that asks for one has crashed. */
     if (saved.rip < USER_BASE || saved.rip >= USER_TOP) process_exit(EXIT_SEGFAULT);
-    saved.cs = 0x2B;                                    /* never anything but user mode */
-    saved.ss = 0x33;
+    saved.cs = USER_CS;                                   /* never anything but user mode */
+    saved.ss = USER_SS;
     saved.rflags = (saved.rflags & 0xCD5) | 0x202;
     *f = saved;
 }
@@ -2907,6 +2908,15 @@ static int64_t sys_system(uint64_t op, uint64_t a, uint64_t b) {
             memset(old, 0, sizeof(old));
             memset(now, 0, sizeof(now));
             return r == 0 ? 0 : SYSERR_AUTH;
+        }
+        case SYSTEM_CLOCK: {
+            if (!user_range_ok(a, sizeof(struct os_clock), 1)) return SYSERR_FAULT;
+            struct os_clock *c = (struct os_clock *)a;
+            uint64_t base, mult;
+            if (!timer_clock_params(&base, &mult)) return SYSERR_NOENT;
+            c->tsc_base = base;
+            c->ms_mult = mult;
+            return 0;
         }
         case SYSTEM_USERS: {
             int max = (int)b;

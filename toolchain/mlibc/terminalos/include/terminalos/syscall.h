@@ -1,4 +1,4 @@
-/* Terminal OS system calls, as mlibc makes them: int 0x80, the number in rax,
+/* Terminal OS system calls, as mlibc makes them: the SYSCALL instruction, the number in rax,
  * arguments in rdi, rsi, rdx, r10. The numbers and structures are the
  * kernel's (src/intf/sys/syscall_nums.h); a negative result is an error. */
 #ifndef _TERMINALOS_SYSCALL_H
@@ -182,7 +182,8 @@ struct tos_winsize { unsigned short rows, cols, xpixel, ypixel; };
 static inline long tos_syscall(long n, long a, long b, long c, long d) {
 	long ret;
 	register long r10 __asm__("r10") = d;
-	__asm__ volatile("int $0x80" : "=a"(ret) : "a"(n), "D"(a), "S"(b), "d"(c), "r"(r10) : "memory");
+	__asm__ volatile("syscall" : "=a"(ret) : "a"(n), "D"(a), "S"(b), "d"(c), "r"(r10)
+	                 : "rcx", "r11", "memory");
 	return ret;
 }
 

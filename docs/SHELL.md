@@ -93,7 +93,7 @@ disk the accounts last until reboot.
 | `help`                     | List every command                                       |
 | `sysinfo` / `neofetch`     | OS, boot mode (UEFI/BIOS), CPU model, memory, display, network, disk, theme, time |
 | `dmesg`                    | The full boot log, including the driver messages hidden at boot |
-| `bklstat` [`reset`]        | The big kernel lock: how long each core waited for it, and who held it how long (by system call); `reset` counts again from now |
+| `bklstat` [`reset`\|`off`] | The big kernel lock: how long each core waited for it, and who held it how long (by system call); `reset` counts again from now, hold times included (they cost every system call two TSC reads, so they are off until a `reset`); `off` stops the hold times |
 | `lspci`                    | Every device on the PCI bus: address, IDs, kind, maker, and the driver of this OS that runs it |
 | `lsusb`                    | The USB controller and what is plugged into each port, hubs included (`3.2` is port 2 of the hub on port 3); keyboards, mice, tablets, touchscreens, sticks and network adapters are used; plug-in and removal are noticed, behind hubs too |
 | `cpu`                      | The processor: its clock while busy (measured), hardware P-states (HWP) and the C-state idle cores wait in |

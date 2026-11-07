@@ -228,6 +228,14 @@ void keyboard_idle(void) {
         __asm__ volatile("hlt");
 }
 
+void keyboard_idle_until(const void *chan) {
+    if (idle_hook) idle_hook();
+    if (task_running())
+        task_block(chan, 10);        // woken, or a tick at most
+    else
+        __asm__ volatile("hlt");
+}
+
 void keyboard_flush(void) {
     uint64_t flags;
     __asm__ volatile("pushfq; pop %0; cli" : "=r"(flags) :: "memory");

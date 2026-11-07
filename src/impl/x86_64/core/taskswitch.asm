@@ -6,8 +6,9 @@
 ; task_start_user (iretq into the program, the frame is already on the stack)
 ; or task_start_kernel (calls the function left in r12).
 bits 64
+%include "percpu.inc"
 
-USER_DATA equ 0x33
+USER_DATA equ 0x2B          ; GDT_USER_DATA | 3 (core/gdt.h)
 
 section .text
 
@@ -55,6 +56,7 @@ task_start_user:
     xor r13d, r13d
     xor r14d, r14d
     xor r15d, r15d
+    SWAPGS_EXIT_IF_USER 8        ; (to the program: its GS, core/percpu.inc)
     iretq                   ; rip, cs, rflags, rsp, ss prepared by task_create_user
 
 ; A task made by task_create_frame: its whole register frame (struct
@@ -84,6 +86,7 @@ task_start_frame:
     pop rbx
     pop rax
     add rsp, 16             ; vector, error code
+    SWAPGS_EXIT_IF_USER 8        ; (to the program: its GS, core/percpu.inc)
     iretq
 
 extern task_exit_kernel

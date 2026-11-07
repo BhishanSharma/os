@@ -7,23 +7,24 @@
 #include <stdint.h>
 #include "sys/syscall_nums.h"
 
-/* Raw system call: int 0x80, number in rax, arguments in rdi, rsi, rdx. */
+/* Raw system call: the SYSCALL instruction (int 0x80 works too, slower), number
+ * in rax, arguments in rdi, rsi, rdx (r10, r8); the CPU overwrites rcx and r11. */
 static inline long os_syscall(long n, long a, long b, long c) {
     long ret;
-    __asm__ volatile("int $0x80"
+    __asm__ volatile("syscall"
                      : "=a"(ret)
                      : "a"(n), "D"(a), "S"(b), "d"(c)
-                     : "memory");
+                     : "rcx", "r11", "memory");
     return ret;
 }
 
 static inline long os_syscall4(long n, long a, long b, long c, long d) {
     long ret;
     register long r10 __asm__("r10") = d;
-    __asm__ volatile("int $0x80"
+    __asm__ volatile("syscall"
                      : "=a"(ret)
                      : "a"(n), "D"(a), "S"(b), "d"(c), "r"(r10)
-                     : "memory");
+                     : "rcx", "r11", "memory");
     return ret;
 }
 

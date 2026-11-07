@@ -3,12 +3,15 @@
 ; Each stub saves the registers, calls msi_dispatch(slot) (which runs the
 ; device's handler and acknowledges the local APIC), and returns.
 
+%include "percpu.inc"
+
 extern msi_dispatch
 extern smap_entry
 
 %macro MSI_STUB 1
 global msi_stub_%1
 msi_stub_%1:
+    SWAPGS_IF_USER 8        ; (from a program: GS = this core's data, core/percpu.inc)
     call smap_entry         ; (AC off: no access to program memory, sys/smp.h)
     push rax
     push rcx
@@ -45,6 +48,7 @@ msi_stub_%1:
     pop rdx
     pop rcx
     pop rax
+    SWAPGS_EXIT_IF_USER 8        ; (back to a program: its GS)
     iretq
 %endmacro
 

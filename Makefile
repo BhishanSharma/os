@@ -267,9 +267,9 @@ $(BUILD)/x86_64/%.o: $(SRC_X86)/%.cpp
 
 # ---- Assembly sources ------------------------------------------------------
 
-$(BUILD)/x86_64/%.o: $(SRC_X86)/%.asm
+$(BUILD)/x86_64/%.o: $(SRC_X86)/%.asm $(SRC_X86)/core/percpu.inc
 	@mkdir -p $(dir $@)
-	$(NASM) $(ASFLAGS) $< -o $@
+	$(NASM) $(ASFLAGS) -I $(SRC_X86)/core/ $< -o $@
 
 
 # ---- Link -----------------------------------------------------------------
@@ -348,6 +348,8 @@ $(USER_BUILD)/lib/libm.o $(USER_BUILD)/lib/libc2.o $(USER_BUILD)/lib/stdio.o: US
 $(USER_BUILD)/apps/music/%.o: USER_CFLAGS := $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -I third_party/minimp3 -Wno-sign-compare -Wno-unused-function
 # Calculator counts in floating point (double).
 $(USER_BUILD)/apps/calculator/%.o: USER_CFLAGS := $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -fno-math-errno
+# The benchmark (tests/bench) works out its results in floating point.
+$(USER_BUILD)/programs/bench.o: USER_CFLAGS := $(filter-out -mgeneral-regs-only,$(USER_CFLAGS))
 
 $(USER_BUILD)/crt0.o: user/crt0.asm
 	@mkdir -p $(dir $@)

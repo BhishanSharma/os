@@ -519,6 +519,11 @@ static int kernel_command(const char *line, int run_programs) {
     {
         bkl_stats_print(line[7] != 0);                  // the big kernel lock: waits, holders
     }
+    else if (strcmp(line, "bklstat off") == 0)
+    {
+        bkl_stats_timing_off();                         // (hold times cost every system call)
+        kprintf("bklstat: hold times off (`bklstat reset` counts them again)\n");
+    }
     else if (strcmp(line, "dmesg") == 0)
     {
         cmd_dmesg();

@@ -50,6 +50,8 @@ const char* history_next(void);
  * then halt until the next interrupt. */
 void keyboard_set_idle_hook(void (*hook)(void));
 void keyboard_idle(void);
+/* The same, but back as soon as `chan` is woken (task_wakeup). */
+void keyboard_idle_until(const void *chan);
 
 /* Throw away the keys typed but not read yet. */
 void keyboard_flush(void);

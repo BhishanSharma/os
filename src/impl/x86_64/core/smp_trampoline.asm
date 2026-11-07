@@ -86,11 +86,13 @@ trampoline_end:
 
 section .text
 bits 64
+%include "percpu.inc"
 extern ap_timer_interrupt
 extern smap_entry
 
 global ap_timer_stub
 ap_timer_stub:
+    SWAPGS_IF_USER 8        ; (from a program: GS = this core's data, core/percpu.inc)
     call smap_entry         ; (AC off: no access to program memory, sys/smp.h)
     push rax
     push rcx
@@ -127,6 +129,7 @@ ap_timer_stub:
     pop rdx
     pop rcx
     pop rax
+    SWAPGS_EXIT_IF_USER 8        ; (back to a program: its GS)
     iretq
 
 ; ---- TLB shootdown (vector 0x42, sys/smp.c) ---------------------------------
@@ -135,6 +138,7 @@ extern tlb_ipi_interrupt
 
 global tlb_ipi_stub
 tlb_ipi_stub:
+    SWAPGS_IF_USER 8        ; (from a program: GS = this core's data, core/percpu.inc)
     call smap_entry         ; (AC off: no access to program memory, sys/smp.h)
     push rax
     push rcx
@@ -160,6 +164,7 @@ tlb_ipi_stub:
     pop rdx
     pop rcx
     pop rax
+    SWAPGS_EXIT_IF_USER 8        ; (back to a program: its GS)
     iretq
 
 section .note.GNU-stack noalloc noexec nowrite progbits

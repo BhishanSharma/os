@@ -149,6 +149,14 @@ struct os_pollfd { int fd, events, got; };
 #define SYSTEM_PASSWD      13  /* a = old password, b = new one ("" turns the sign-in off): your own -> 0, SYSERR_AUTH;
                                   a = 0: 1 if a sign-in is on (your password is not empty), else 0 */
 #define SYSTEM_USERS       14  /* a = struct os_account *, b = max: the accounts (root only: the login screen) -> count */
+#define SYSTEM_CLOCK       15  /* a = struct os_clock *: read the clock without the kernel -> 0, SYSERR_NOENT (it counts interrupts) */
+
+/* The clock a program reads itself (as Linux's vDSO): milliseconds since boot
+ * = ((rdtsc - tsc_base) * ms_mult) >> 64, the very sum the kernel's timer_ms
+ * does. Fixed from boot on. */
+struct os_clock {
+    unsigned long tsc_base, ms_mult;
+};
 
 /* The mouse and the touchpad (System Settings). Speeds 0..100, 50 = normal. */
 struct os_pointer {

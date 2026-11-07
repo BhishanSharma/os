@@ -10,11 +10,11 @@ static uint64_t total_usable;
 static mb2_region_t ram_like[MAX_REGIONS * 2];
 static int ram_like_count;
 
+/* REP STOSB (ERMS): whole cache lines at a time; zeroing a fresh page for a
+ * program was a 4096-step byte loop. */
 void* memset(void* ptr, int value, uint64_t num) {
-    uint8_t* p = (uint8_t*)ptr;
-    for (uint64_t i = 0; i < num; i++) {
-        p[i] = (uint8_t)value;
-    }
+    void* p = ptr;
+    __asm__ volatile("rep stosb" : "+D"(p), "+c"(num) : "a"(value) : "memory");
     return ptr;
 }
 

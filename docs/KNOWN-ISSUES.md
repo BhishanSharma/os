@@ -17,11 +17,27 @@ move to the "Fixed" section below so you can see what changed and where.
 4. **ext3:** a file deleted while a program still reads it (or has it mapped) is read
    from freed blocks; Linux keeps such a file until it is closed. Files are written whole
    at `close`, as on FAT32, so the largest file is 4 GB.
-5. **Host unit tests under Docker Desktop:** AddressSanitizer can die at start ("DEADLYSIGNAL"
+5. **No Spectre or Meltdown mitigations.** No page table isolation (KPTI), no
+   retpolines or IBRS, no LFENCE after the conditional SWAPGS of the entry stubs
+   (core/percpu.inc), no buffer clearing on the way out. On a CPU that is
+   vulnerable a program can read kernel memory. Linux pays 30-40 ns per system
+   call for these on this laptop (docs/PERFORMANCE.md: its `mitigations=off`
+   run); compare with that column.
+6. **Host unit tests under Docker Desktop:** AddressSanitizer can die at start ("DEADLYSIGNAL"
    over and over) under 32-bit mmap randomisation. `setarch -R` (the Makefile's NOASLR)
    needs `docker run --security-opt seccomp=unconfined ...`.
 
 ## Fixed
+
+### wait() slept between looks; the clock fell behind (fixed)
+
+Found by the benchmark (docs/PERFORMANCE.md). `wait_for` slept 10 ms and
+`sys_wait(-1)` 20 ms between looks at the child, so every `fork`+`wait` took
+10-20 ms (every shell command, every pipeline): a child's end now wakes its
+waiters (`task_ended_chan`, `task_child_chan`). `timer_ms()` counted timer
+interrupts, which a hypervisor delivers late or merges: under WHPX the clock
+ran 30% slow, and so did every timeout. It now comes from the TSC. The
+kernel's and the C library's `memcpy`/`memset` were byte loops.
 
 ### SMAP, and kernel mappings on other cores (fixed)
 

@@ -74,7 +74,34 @@ int page_owned(uint64_t phys) {
     return chunk_of(phys) != 0;
 }
 
+/* The pages freed last, handed out first (as Linux's per-CPU page lists): a
+ * program that unmaps and maps again (malloc, a pipe's reader, a fault test)
+ * gets pages still in the cache, and under a hypervisor pages the host has
+ * already backed; the bitmap's next-fit walk gives cold, never-touched ones.
+ * The bitmap stays the truth: an entry is only a guess, checked when used. */
+#define HOT_PAGES 512
+static uint64_t hot[HOT_PAGES];
+static int hot_count;
+
+static uint64_t take_hot(void) {
+    while (hot_count > 0) {
+        uint64_t phys = hot[--hot_count];
+        chunk_t *c = chunk_of(phys);
+        if (!c) continue;
+        uint64_t page = (phys - c->base) / PAGE_SIZE, bit = 1ULL << (page % 64);
+        if (c->bitmap[page / 64] & bit) continue;       /* taken by the walk meanwhile */
+        c->bitmap[page / 64] |= bit;
+        c->refs[page] = 1;
+        c->free--;
+        used_pages++;
+        return phys;
+    }
+    return 0;
+}
+
 uint64_t page_alloc(void) {
+    uint64_t phys = take_hot();
+    if (phys) return phys;
     for (int i = 0; i < chunk_count; i++) {
         chunk_t *c = &chunks[i];
         if (!c->free) continue;
@@ -110,6 +137,7 @@ void page_free(uint64_t phys) {
     c->bitmap[page / 64] &= ~bit;
     c->free++;
     used_pages--;
+    if (hot_count < HOT_PAGES) hot[hot_count++] = phys;
 }
 
 void page_ref(uint64_t phys) {

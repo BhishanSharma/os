@@ -140,22 +140,32 @@ class QMP:
 class Machine:
     """One QEMU: the monitor on stdin, the serial port in a file."""
 
-    def __init__(self, name, args, mem="1G", cpus=4, uefi=True, nic=True):
+    def __init__(self, name, args, mem="1G", cpus=4, uefi=True, nic=True, cpu="max", accel=None):
         self.name = name
         self.serial = os.path.join(OUT, name + ".serial.txt")
         if os.path.exists(self.serial):
             os.remove(self.serial)
-        cmd = [find_qemu(), "-cpu", "max", "-m", mem, "-smp", str(cpus), "-display", "none",
+        cmd = [find_qemu(), "-cpu", cpu, "-m", mem, "-smp", str(cpus), "-display", "none",
                "-monitor", "stdio", "-serial", "file:" + self.serial]
+        if accel:                            # e.g. "whpx" (tests/bench: the real processor runs it)
+            cmd += ["-accel", accel]
         if nic:
             cmd += ["-netdev", "user,id=n0", "-device", "rtl8139,netdev=n0"]
         if uefi:
             cmd += ["-drive", "if=pflash,format=raw,readonly=on,file=" + find_ovmf("code")]
         self.mon_path = os.path.join(OUT, name + ".monitor.txt")   # what the monitor answers
         self.mon_out = open(self.mon_path, "wb")
+        # QEMU's complaints go to a file: a pipe nobody reads fills up (WHPX
+        # warns about each CPU feature it lacks, on every core) and stops QEMU.
+        self.err_path = os.path.join(OUT, name + ".stderr.txt")
+        self.err_out = open(self.err_path, "wb")
         self.proc = subprocess.Popen(cmd + args, cwd=ROOT, stdin=subprocess.PIPE,
-                                     stdout=self.mon_out, stderr=subprocess.PIPE)
+                                     stdout=self.mon_out, stderr=self.err_out)
         self.pos = 0                         # serial text already looked at
+
+    def stderr_text(self):
+        with open(self.err_path, "rb") as f:
+            return f.read().decode(errors="replace")
 
     def monitor(self, command):
         self.proc.stdin.write((command + "\n").encode())
@@ -220,7 +230,7 @@ class Machine:
                         out = self.text()
                     raise TestError("the kernel crashed:\n" + tail(out[start:], 40))
             if self.proc.poll() is not None:
-                raise TestError("QEMU ended (%s)" % self.proc.stderr.read().decode(errors="replace").strip())
+                raise TestError("QEMU ended (%s)" % self.stderr_text().strip())
             if time.time() > end:
                 raise TestError("no %r after %d s; the end of the output:\n%s" % (rx.pattern, timeout, tail(out[start:])) + self.where())
             time.sleep(0.25)

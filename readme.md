@@ -72,6 +72,7 @@ See [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md) for the honest list of rough ed
 | [docs/USERSPACE.md](docs/USERSPACE.md)   | User programs: running them, writing your own, how ring 3 works |
 | [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md) | Bugs, limits and ideas for what to do next            |
 | [docs/NETWORKING.md](docs/NETWORKING.md) | Network stack roadmap (towards `download <url>`)          |
+| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Microbenchmarks against Linux on the same VM (`tests/bench`), and what is still slower |
 
 ## Everyday commands
 

@@ -8,6 +8,7 @@
 ;
 ; This must match `struct exc_frame` in core/exceptions.c.
 bits 64
+%include "percpu.inc"
 extern exception_handler
 global isr_stub_table
 
@@ -72,6 +73,7 @@ ISR_ERR   30
 ISR_NOERR 31
 
 isr_common:
+    SWAPGS_IF_USER 24        ; (from a program: GS = this core's data, core/percpu.inc)
     call smap_entry         ; (AC off: no access to program memory, sys/smp.h)
     push rax
     push rbx
@@ -112,6 +114,7 @@ isr_common:
     pop rbx
     pop rax
     add rsp, 16                 ; drop vector + error code
+    SWAPGS_EXIT_IF_USER 8        ; (back to a program: its GS)
     iretq
 
 section .rodata
