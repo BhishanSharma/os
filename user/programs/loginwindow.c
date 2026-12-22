@@ -280,13 +280,27 @@ static void make_background(void) {
 static struct os_account acct[MAX_ACCOUNTS];
 static int nacct, pin_mode[MAX_ACCOUNTS];
 
+static void account_home(char *out, int size, const char *name, unsigned uid) {
+    int n = snprintf(out, (size_t)size, uid ? "/HOME/" : "/");
+    for (const char *p = name; uid && *p && n < size - 1; p++) out[n++] = (*p >= 'a' && *p <= 'z') ? (char)(*p - 32) : *p;
+    out[n] = 0;
+}
+
+/* The account about to sign in: its keyboard (the password is typed on it) and time zone. */
+static void use_region(int i) {
+    char home[48];
+    struct os_region r;
+    account_home(home, sizeof(home), acct[i].name, acct[i].uid);
+    region_of(home, &r);
+    if (region(&r, 1) < 0) printf("loginwindow: the region of %s is not usable\n", acct[i].name);
+}
+
 /* A PIN rather than a password: SIGNIN.CFG in the home folder says "pin" (System Settings). */
 static int uses_pin(const char *name, unsigned uid) {
     if (!uid) return 0;
-    char path[64], buf[16] = { 0 };
-    int n = snprintf(path, sizeof(path), "/HOME/");
-    for (const char *p = name; *p && n < 40; p++) path[n++] = (*p >= 'a' && *p <= 'z') ? (char)(*p - 32) : *p;
-    snprintf(path + n, sizeof(path) - (size_t)n, "/SIGNIN.CFG");
+    char home[48], path[64], buf[16] = { 0 };
+    account_home(home, sizeof(home), name, uid);
+    snprintf(path, sizeof(path), "%s/SIGNIN.CFG", home);
     int fd = open(path, OPEN_READ);
     if (fd < 0) return 0;
     long r = read(fd, buf, sizeof(buf) - 1);
@@ -449,6 +463,7 @@ static void sign_in(int i, const char *password) {
 
 static void pick(int i) {
     chosen = i;
+    use_region(i);
     memset(pw, 0, sizeof(pw));
     message[0] = 0;
     if (!acct[i].has_password) sign_in(i, "");         /* no PIN or password turned on: straight in */
@@ -458,6 +473,7 @@ static void pick(int i) {
 static void route(void) {                              /* which screen the accounts call for */
     if (nacct == 1 && acct[0].has_password) {
         chosen = 0;
+        use_region(0);
         stage = ST_PASS;
     } else {
         stage = ST_PICK;

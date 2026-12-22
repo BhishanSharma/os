@@ -370,7 +370,8 @@ static void reload_dock(void) {
 }
 
 enum { M_ABOUT = 1, M_SETTINGS, M_ACTIVITY, M_APPEARANCE, M_MOTION, M_TRANSP, M_TERMINAL,
-       M_CONTRAST, M_RESTART, M_SHUTDOWN, M_LOGOUT, M_SLEEP, M_CLEAR_NOTES, M_NOTE, M_LOCK, M_SHOT };
+       M_SWITCH = 100,                                /* + a window: Alt+Tab's list */
+       M_CONTRAST = 20, M_RESTART, M_SHUTDOWN, M_LOGOUT, M_SLEEP, M_CLEAR_NOTES, M_NOTE, M_LOCK, M_SHOT };
 #define MI_SEP 1
 #define MI_OFF 2
 #define MI_MAX 24
@@ -407,7 +408,11 @@ static unsigned *wallpaper;                       /* W x H: the Lobby's picture 
 static struct { int x0, y0, x1, y1; } dmg[MAX_DAMAGE];
 static int ndmg;
 static int mouse_x, mouse_y, buttons;
-static int drag = -1, drag_dx, drag_dy, capture = -1;
+static int drag = -1, drag_dx, drag_dy, capture = -1, capture_btn;
+/* A window being resized by its edge: which edges (E_*), where it started,
+ * and the size wanted now. The program is asked for one size at a time. */
+enum { E_LEFT = 1, E_RIGHT = 2, E_TOP = 4, E_BOTTOM = 8 };
+static struct { int win, edges, mx, my, x0, y0, x1, y1, nx, ny, nw, nh, pending; unsigned long asked; } rz = { .win = -1 };
 static char clock_text[32];
 static int unpresented;                          /* blitted, not yet shown (page flipping) */
 static int tl_hover = -1, tl_btn = -1;           /* window whose controls the pointer is over, and which */
@@ -425,7 +430,7 @@ static int cache_win = -1, cache_focus, cache_hover, cache_w, cache_h, cache_gpu
 static unsigned cache_damage, cache_theme;
 
 static mitem_t mitems[MI_MAX];
-static int n_mitems, menu_open, menu_hot = -1, menu_wpx;   /* menu_open: 0 none, 1 account, 2 power, 3 notifications */
+static int n_mitems, menu_open, menu_hot = -1, menu_wpx;   /* menu_open: 0 none, 1 account, 2 power, 3 notifications, 4 Alt+Tab */
 static int menu_ax, menu_ay, menu_flags;                   /* where it hangs from */
 #define MA_UP    1                               /* the menu's bottom edge is at menu_ay */
 #define MA_RIGHT 2                               /* the menu's right edge is at menu_ax */
@@ -1236,6 +1241,14 @@ static void build_menu(int kind) {
         add_item("Shut Down...", 0, M_SHUTDOWN, 0);
         add_sep();
         add_item("Log Out", "Win+Q", M_LOGOUT, 0);
+    } else if (kind == 4) {                            /* the windows, the last used first; then the minimised */
+        for (int pass = 0; pass < 2; pass++)
+            for (int i = norder - 1; i >= 0; i--) {
+                window_t *w = &wins[order[i]];
+                if (pass ? !w->used || !w->minimised : !live(w)) continue;
+                fit_text(text, sizeof(text), w->title[0] ? w->title : "Window", 320 * S, UI_REGULAR);
+                add_item(text, pass ? "minimised" : 0, M_SWITCH + order[i], 0);
+            }
     } else {
         add_item("Notifications", 0, 0, MI_OFF);
         add_sep();
@@ -1315,6 +1328,7 @@ static void raise(int k) {
 
 static void send_event(window_t *w, int type, int x, int y, int key) {
     struct ws_surface *s = w->s;
+    if (type == WS_EV_MOVE && s->ev_head - s->ev_tail >= WS_EVENTS / 2) return;   /* (room for the clicks and keys) */
     if (s->ev_head - s->ev_tail >= WS_EVENTS) return;     /* it is not keeping up */
     struct ws_event *e = &s->ev[s->ev_head % WS_EVENTS];
     e->type = type;
@@ -1380,6 +1394,7 @@ static void remove_window(int k) {
     if (w->anim == ANIM_CLOSE) return;
     if (menu_open) close_menu();
     if (drag == k) drag = -1;
+    if (rz.win == k) rz.win = -1;
     if (capture == k) capture = -1;
     if (tl_hover == k) tl_hover = -1;
     if (last_title_win == k) last_title_win = -1;
@@ -1524,6 +1539,104 @@ static void zoom_window(int k) {
     send_event(w, WS_EV_RESIZE, nw, nh, 0);
 }
 
+/* Windows key + Left / Right: half of the free area. */
+static void snap_window(int k, int right) {
+    window_t *w = &wins[k];
+    if (!w->resizable) return;
+    int x = win_left(), y = win_top(), gap = 12 * S, half = (W - x - gap - gap) / 2;
+    if (!w->zoomed) {                                  /* (the maximise control goes back to this) */
+        w->saved_x = w->x;
+        w->saved_y = w->y;
+        w->saved_w = w->w;
+        w->saved_h = w->h;
+        w->zoomed = 1;
+    }
+    w->want_x = right ? x + half + gap : x;
+    w->want_y = y;
+    printf("windowserver: snap %s to %dx%d\n", w->title, half, H - y - gap);   /* (for the tests) */
+    send_event(w, WS_EV_RESIZE, half, H - y - gap, 0);
+}
+
+/* The edges of a resizable window under a point (E_*), its window in *win:
+ * a few points either side of the border, the corners a little longer. */
+static int window_edge(int px, int py, int *win) {
+    int out = 5 * S, in = 3 * S, corner = 14 * S;
+    for (int i = norder - 1; i >= 0; i--) {
+        window_t *w = &wins[order[i]];
+        int x, y, ww, hh, e = 0;
+        if (!live(w)) continue;
+        outer(w, &x, &y, &ww, &hh);
+        if (!ui_inside(px, py, x - out, y - out, ww + 2 * out, hh + 2 * out)) continue;
+        if (!w->resizable || ui_inside(px, py, x + in, y + in, ww - 2 * in, hh - 2 * in)) {
+            if (ui_inside(px, py, x, y, ww, hh)) return 0;    /* the window itself */
+            continue;                                  /* beside one that cannot be resized */
+        }
+        if (px < x + in) e |= E_LEFT;
+        else if (px >= x + ww - in) e |= E_RIGHT;
+        if (py < y + in) e |= E_TOP;
+        else if (py >= y + hh - in) e |= E_BOTTOM;
+        if (e & (E_TOP | E_BOTTOM)) e |= px < x + corner ? E_LEFT : px >= x + ww - corner ? E_RIGHT : 0;
+        else e |= py < y + corner ? E_TOP : py >= y + hh - corner ? E_BOTTOM : 0;
+        *win = order[i];
+        return e;
+    }
+    return 0;
+}
+
+static void resize_begin(int k, int edges) {
+    window_t *w = &wins[k];
+    rz.win = k;
+    rz.edges = edges;
+    rz.mx = mouse_x;
+    rz.my = mouse_y;
+    rz.x0 = w->x;
+    rz.y0 = w->y;
+    rz.x1 = w->x + w->w;
+    rz.y1 = w->y + w->h;
+    rz.nw = w->w;
+    rz.nh = w->h;
+    rz.pending = 0;
+    rz.asked = 0;
+}
+
+/* The pointer moved: the size it wants now. */
+static void resize_move(void) {
+    int dx = mouse_x - rz.mx, dy = mouse_y - rz.my, x0 = rz.x0, y0 = rz.y0, x1 = rz.x1, y1 = rz.y1;
+    int min_w = 260 * S, min_h = 160 * S;
+    if (min_w > x1 - x0) min_w = x1 - x0;              /* (smaller to begin with) */
+    if (min_h > y1 - y0) min_h = y1 - y0;
+    if (rz.edges & E_LEFT) x0 = clampi(x0 + dx, win_left(), x1 - min_w);
+    if (rz.edges & E_TOP) y0 = clampi(y0 + dy, win_top(), y1 - min_h);
+    if (rz.edges & E_RIGHT) x1 = clampi(x1 + dx, x0 + min_w, W - 12 * S);
+    if (rz.edges & E_BOTTOM) y1 = clampi(y1 + dy, y0 + min_h, H - 12 * S);
+    if (x1 - x0 == rz.nw && y1 - y0 == rz.nh) return;
+    rz.nx = x0;
+    rz.ny = y0;
+    rz.nw = x1 - x0;
+    rz.nh = y1 - y0;
+    rz.pending = 1;
+}
+
+/* Each frame: ask the program for the size wanted, once it has answered the
+ * last one (or did not for a second). The mouse may be up already. */
+static void resize_step(void) {
+    if (rz.win < 0) return;
+    window_t *w = &wins[rz.win];
+    int held = buttons & MOUSE_BUTTON_LEFT;
+    if (rz.pending && (!rz.asked || uptime_ms() - rz.asked > 1000)) {
+        rz.pending = 0;
+        rz.asked = uptime_ms();
+        w->want_x = rz.nx;
+        w->want_y = rz.ny;
+        w->zoomed = 0;
+        send_event(w, WS_EV_RESIZE, rz.nw, rz.nh, 0);
+    }
+    if (!held && !rz.pending) {
+        printf("windowserver: resize %s to %dx%d\n", w->title, rz.nw, rz.nh);   /* (for the tests) */
+        rz.win = -1;
+    }
+}
+
 /* WS_RESIZE: a new surface of the size asked, the events and settings carried over. */
 static int resize_window(const struct ws_request *q, struct ws_reply *r) {
     int max_w = W - win_left() - 12 * S, max_h = H - win_top() - 12 * S;
@@ -1546,6 +1659,7 @@ static int resize_window(const struct ws_request *q, struct ws_reply *r) {
         w->x = w->want_x ? w->want_x : w->x;
         w->y = w->want_y ? w->want_y : w->y;
         w->want_x = w->want_y = 0;
+        if (rz.win == k) rz.asked = 0;                 /* (the next size, if the edge moved on) */
         if (w->x + w->w > W - 12 * S) w->x = W - 12 * S - w->w;
         if (w->y + w->h > H - 12 * S) w->y = H - 12 * S - w->h;
         if (w->x < win_left()) w->x = win_left();
@@ -1588,6 +1702,8 @@ static void serve(void *arg) {
             for (int k = 0; k < MAX_WINDOWS; k++)
                 if (wins[k].used && wins[k].id == q.id && wins[k].pid == q.pid && q.op == WS_RESIZABLE) {
                     wins[k].resizable = 1;
+                    printf("windowserver: window %s at %d,%d %dx%d\n", wins[k].title, wins[k].x, wins[k].y,
+                           wins[k].w, wins[k].h);   /* (for the tests) */
                     log_zoom_button(&wins[k]);
                 } else if (wins[k].used && wins[k].id == q.id && wins[k].pid == q.pid) {
                     snprintf(wins[k].title, sizeof(wins[k].title), "%s", q.title);
@@ -1651,9 +1767,9 @@ static int kernel_cursor;             /* the kernel draws the pointer (smooth, 1
 
 /* The pointer as one 0xAARRGGBB picture with a soft shadow, for the kernel:
  * it then moves the pointer itself, the moment the mouse reports. */
-static void hand_over_cursor(void) {
+static void hand_over_picture(const unsigned char *cursor_black, const unsigned char *cursor_white, int cw, int ch, int hot) {
     static unsigned argb[64 * 64];
-    int cw = CURSOR_W * S, ch = CURSOR_H * S, pw = cw + 3 * S, ph = ch + 4 * S;
+    int pw = cw + 3 * S, ph = ch + 4 * S;
     if (pw > 64 || ph > 64) return;
     for (int j = 0; j < ph; j++)
         for (int i = 0; i < pw; i++) {
@@ -1674,7 +1790,44 @@ static void hand_over_cursor(void) {
             if (w > a) a = w;
             argb[j * pw + i] = a << 24 | grey << 16 | grey << 8 | grey;
         }
-    kernel_cursor = gfx_cursor(pw, ph, 0, 0, argb) == 0;
+    kernel_cursor = gfx_cursor(pw, ph, hot, hot, argb) == 0;
+}
+
+static void hand_over_cursor(void) { hand_over_picture(cursor_black, cursor_white, CURSOR_W * S, CURSOR_H * S, 0); }
+
+/* Over a window's edge: an arrow with two heads, along the way it moves
+ * (E_*; 0: the usual arrow). Only when the kernel draws the pointer. */
+#define SIZER 22
+static void show_pointer(int edges) {
+    static int shown;
+    static unsigned char black[SIZER * 2 * SIZER * 2], white[SIZER * 2 * SIZER * 2];
+    static const int out[][2] = { { -1050, 0 }, { -500, -500 }, { -500, -200 }, { 500, -200 }, { 500, -500 },
+                                  { 1050, 0 }, { 500, 500 }, { 500, 200 }, { -500, 200 }, { -500, 500 } };
+    static const int in[][2] = { { -900, 0 }, { -600, -270 }, { -600, -100 }, { 600, -100 }, { 600, -270 },
+                                 { 900, 0 }, { 600, 270 }, { 600, 100 }, { -600, 100 }, { -600, 270 } };
+    int across = edges & (E_LEFT | E_RIGHT), up = edges & (E_TOP | E_BOTTOM);
+    int shape = !edges ? 0 : !up ? 1 : !across ? 2 : edges == (E_LEFT | E_TOP) || edges == (E_RIGHT | E_BOTTOM) ? 3 : 4;
+    if (!kernel_cursor || shape == shown) return;
+    shown = shape;
+    if (!shape) {
+        hand_over_cursor();
+        return;
+    }
+    int n = SIZER * S;
+    for (int j = 0; j < n; j++)
+        for (int i = 0; i < n; i++) {
+            int b = 0, w = 0;
+            for (int s = 0; s < 16; s++) {
+                int x = (i * 100 + s % 4 * 25 + 12) / S - SIZER * 50, y = (j * 100 + s / 4 * 25 + 12) / S - SIZER * 50;
+                int u = shape == 1 ? x : shape == 2 ? y : shape == 3 ? (x + y) * 181 / 256 : (x - y) * 181 / 256;
+                int v = shape == 1 ? y : shape == 2 ? x : shape == 3 ? (y - x) * 181 / 256 : (x + y) * 181 / 256;
+                b += in_polygon(out, 10, u, v);
+                w += in_polygon(in, 10, u, v);
+            }
+            black[j * n + i] = (unsigned char)(b * 255 / 16);
+            white[j * n + i] = (unsigned char)(w * 255 / 16);
+        }
+    hand_over_picture(black, white, n, n, n / 2);
 }
 
 static void damage_cursor(void) {
@@ -3158,6 +3311,12 @@ static void menu_choose(int id) {
         power(2);                                     /* (this program stops until the wake-up) */
         if (has_password()) lock_screen();            /* awake: the password first */
         damage(0, 0, W, H);
+    } else if (id >= M_SWITCH && id < M_SWITCH + MAX_WINDOWS) {
+        int k = id - M_SWITCH;
+        if (!wins[k].used || wins[k].anim == ANIM_CLOSE) return;
+        printf("windowserver: switch to %s\n", wins[k].title);   /* (for the tests) */
+        if (wins[k].minimised) restore_window(k);
+        raise(k);
     } else if (id == M_CLEAR_NOTES) {
         n_kept = unread = 0;
         damage_pill();
@@ -3185,6 +3344,25 @@ static void menu_key(int key) {
             menu_choose(id);
         }
     }
+}
+
+/* Alt+Tab: the list of windows, the one before this chosen; each Tab goes on
+ * (Shift: back), letting Alt go switches to it. */
+static void switcher(int back) {
+    if (menu_open != 4) {
+        if (panel_open) panel_hide();
+        open_menu(4, 0, 0, 0);
+        if (!n_mitems) {
+            close_menu();
+            return;
+        }
+        damage_menu();
+        menu_ax = (W - menu_w()) / 2;                  /* in the middle of the screen */
+        menu_ay = (H - menu_h()) / 2;
+        menu_hot = 0;
+    }
+    if (n_mitems > 1 || menu_hot < 0) menu_hot = (menu_hot + (back ? n_mitems - 1 : 1)) % n_mitems;
+    damage_menu();
 }
 
 /* A tile of the Launcher was chosen. */
@@ -3313,7 +3491,13 @@ static void press(void) {
         return;
     }
     if (panel_open) panel_hide();                      /* a click anywhere else puts the Launcher away */
-    int k = window_at(mouse_x, mouse_y);
+    int k, edges = window_edge(mouse_x, mouse_y, &k);
+    if (edges) {
+        raise(k);
+        resize_begin(k, edges);
+        return;
+    }
+    k = window_at(mouse_x, mouse_y);
     if (k < 0) return;
     window_t *w = &wins[k];
     raise(k);
@@ -3346,12 +3530,34 @@ static void press(void) {
         return;
     }
     capture = k;
-    send_event(w, WS_EV_DOWN, mouse_x - w->x, mouse_y - w->y, 0);
+    capture_btn = MOUSE_BUTTON_LEFT;
+    send_event(w, WS_EV_DOWN, mouse_x - w->x, mouse_y - w->y, MOUSE_BUTTON_LEFT);
 }
 
-static void handle_mouse(void) {
+/* The right or middle button: the program's (a menu, a paste), unless a menu
+ * or the Launcher is open: then it is put away. */
+static void press_other(int button) {
+    printf("windowserver: click %d at %d,%d\n", button, mouse_x, mouse_y);   /* (for the tests) */
+    if (locked) return;
+    if (menu_open || panel_open) {
+        close_menu();
+        panel_hide();
+        return;
+    }
+    if (capture >= 0 || drag >= 0 || rz.win >= 0 || ui_hit(mouse_x, mouse_y) != -1) return;
+    int k = window_at(mouse_x, mouse_y);
+    if (k < 0) return;
+    raise(k);
+    if (mouse_y < wins[k].y) return;
+    capture = k;
+    capture_btn = button;
+    send_event(&wins[k], WS_EV_DOWN, mouse_x - wins[k].x, mouse_y - wins[k].y, button);
+}
+
+/* One report: where the pointer is, and at most one press or release. -> 1: a button changed */
+static int handle_mouse_report(void) {
     struct os_mouse m;
-    if (getmouse(&m) <= 0) return;
+    if (getmouse(&m) <= 0) return 0;
     int was = buttons;
     if (m.x != mouse_x || m.y != mouse_y) {
         damage_cursor();
@@ -3375,7 +3581,12 @@ static void handle_mouse(void) {
             tl_btn = tb;
             if (tw >= 0) damage_title(&wins[tw]);
         }
-        if (drag >= 0) {
+        int over;
+        show_pointer(rz.win >= 0 ? rz.edges : drag >= 0 || capture >= 0 || menu_open || locked ||
+                     ui_hit(mouse_x, mouse_y) != -1 ? 0 : window_edge(mouse_x, mouse_y, &over));
+        if (rz.win >= 0) {
+            resize_move();
+        } else if (drag >= 0) {
             window_t *w = &wins[drag];
             damage_window(w);
             w->x = mouse_x - drag_dx;
@@ -3383,12 +3594,27 @@ static void handle_mouse(void) {
             if (w->y < TITLE_H + 4 * S) w->y = TITLE_H + 4 * S;
             if (w->x < rail_w() + 8 * S) w->x = rail_w() + 8 * S;
             damage_window(w);
-        } else if (capture >= 0 && (m.buttons & MOUSE_BUTTON_LEFT)) {
+        } else if (capture >= 0) {
             send_event(&wins[capture], WS_EV_MOVE, mouse_x - wins[capture].x, mouse_y - wins[capture].y, 0);
+        } else if (!menu_open && !locked && !buttons && ui_hit(mouse_x, mouse_y) == -1) {   /* over a window */
+            static int inside = -1;
+            int k = window_at(mouse_x, mouse_y);
+            if (k >= 0 && mouse_y < wins[k].y) k = -1;
+            if (inside >= 0 && inside != k && wins[inside].used)       /* it left that one */
+                send_event(&wins[inside], WS_EV_MOVE, -1, -1, 0);
+            inside = k;
+            if (k >= 0) send_event(&wins[k], WS_EV_MOVE, mouse_x - wins[k].x, mouse_y - wins[k].y, 0);
         }
     }
     buttons = m.buttons;
-    if ((buttons & MOUSE_BUTTON_LEFT) && !(was & MOUSE_BUTTON_LEFT)) press();
+    int down = buttons & ~was, up = was & ~buttons;
+    if (down & MOUSE_BUTTON_LEFT) press();
+    else if (down & MOUSE_BUTTON_RIGHT) press_other(MOUSE_BUTTON_RIGHT);
+    else if (down & MOUSE_BUTTON_MIDDLE) press_other(MOUSE_BUTTON_MIDDLE);
+    if (capture >= 0 && (up & capture_btn)) {
+        send_event(&wins[capture], WS_EV_UP, mouse_x - wins[capture].x, mouse_y - wins[capture].y, capture_btn);
+        capture = -1;
+    }
     if (!(buttons & MOUSE_BUTTON_LEFT) && (was & MOUSE_BUTTON_LEFT)) {
         if (press_id >= 0) {
             int id = press_id, over = ui_hit(mouse_x, mouse_y);
@@ -3396,9 +3622,7 @@ static void handle_mouse(void) {
             damage_for(id);
             if (over == id) activate(id);
         }
-        if (capture >= 0)
-            send_event(&wins[capture], WS_EV_UP, mouse_x - wins[capture].x, mouse_y - wins[capture].y, 0);
-        drag = capture = -1;
+        drag = -1;
     }
     if (m.wheel) {
         panel_geo_t g;
@@ -3415,6 +3639,14 @@ static void handle_mouse(void) {
             if (k >= 0) send_event(&wins[k], WS_EV_WHEEL, mouse_x - wins[k].x, mouse_y - wins[k].y, m.wheel);
         }
     }
+    return buttons != was;
+}
+
+/* Every press and release since the last frame, in order: a frame may take
+ * longer than a click. */
+static void handle_mouse(void) {
+    for (int i = 0; i < 40 && handle_mouse_report(); i++) { }
+    resize_step();
 }
 
 /* ---- Housekeeping -------------------------------------------------------- */
@@ -3553,6 +3785,8 @@ static void default_settings(struct ws_settings *c) {
     c->dock_magnify = 70;
     c->dock_dots = c->dock_bounce = c->clock_date = 1;
     pointer_settings(&c->pointer, 0);                  /* the kernel's (its defaults) */
+    struct os_user me;
+    region_of(getuser(&me) == 0 && me.home[0] ? me.home : "/", &c->region);
 }
 
 static const struct { const char *key; int off; } keys[] = {
@@ -3560,6 +3794,8 @@ static const struct { const char *key; int off; } keys[] = {
     K(dark), K(contrast), K(reduce_motion), K(reduce_transp), K(accent), K(wall_kind), K(wall_gradient),
     K(dock_size), K(dock_magnify), K(dock_autohide), K(dock_dots), K(dock_bounce), K(clock_24h),
     K(clock_date), K(clock_seconds), K(large_text),
+    { "zone_min", (int)__builtin_offsetof(struct ws_settings, region.zone_min) },   /* (read by region_of too) */
+    { "keyboard", (int)__builtin_offsetof(struct ws_settings, region.keyboard) },
 #define P(f) { #f, (int)__builtin_offsetof(struct ws_settings, pointer.f) }
     P(mouse_speed), P(pad_speed), P(accel), P(natural), P(wheel_reverse), P(scroll_speed),
     P(tap_click), P(tap_right), P(tap_drag), P(swap_buttons),
@@ -3586,6 +3822,7 @@ static void load_settings(void) {
             const char *v = eq + 1;
             if (!strcmp(line, "wall_color")) cfg->wall_color = (unsigned)strtoul(v, 0, 16);
             else if (!strcmp(line, "wall_path")) snprintf(cfg->wall_path, sizeof(cfg->wall_path), "%s", v);
+            else if (!strcmp(line, "zone")) snprintf(cfg->region.zone, sizeof(cfg->region.zone), "%s", v);
             for (unsigned k = 0; k < sizeof(keys) / sizeof(keys[0]); k++)
                 if (!strcmp(line, keys[k].key)) *(int *)((char *)cfg + keys[k].off) = atoi(v);
         }
@@ -3599,7 +3836,8 @@ static void save_settings(void) {
     int n = 0;
     for (unsigned k = 0; k < sizeof(keys) / sizeof(keys[0]); k++)
         n += snprintf(text + n, sizeof(text) - n, "%s=%d\n", keys[k].key, *(int *)((char *)cfg + keys[k].off));
-    n += snprintf(text + n, sizeof(text) - n, "wall_color=%06x\nwall_path=%s\n", cfg->wall_color, cfg->wall_path);
+    n += snprintf(text + n, sizeof(text) - n, "wall_color=%06x\nwall_path=%s\nzone=%s\n", cfg->wall_color, cfg->wall_path,
+                  cfg->region.zone);
     settings_path(path, sizeof(path));
     int fd = open(path, OPEN_WRITE);
     if (fd < 0) return;
@@ -3618,6 +3856,12 @@ static void apply_settings(int first) {
     if (now.dock_magnify < 0 || now.dock_magnify > 100) now.dock_magnify = cfg->dock_magnify = 70;
     if (first || memcmp(&now.pointer, &was.pointer, sizeof(now.pointer)))
         pointer_settings(&cfg->pointer, 1);           /* the kernel moves the pointer */
+    if (first || memcmp(&now.region, &was.region, sizeof(now.region))) {
+        if (region(&cfg->region, 1) < 0) region(&cfg->region, 0);   /* (a damaged file: the ones in force) */
+        now.region = cfg->region;
+        printf("windowserver: time zone %s (%d min), keyboard %d\n", now.region.zone, now.region.zone_min,
+               now.region.keyboard);                   /* (for the tests) */
+    }
     int wall = first || now.wall_kind != was.wall_kind || now.wall_gradient != was.wall_gradient ||
                now.wall_color != was.wall_color || strcmp(now.wall_path, was.wall_path) ||
                (now.dark != was.dark && now.wall_kind == WS_WALL_GRADIENT && now.wall_gradient == 0);
@@ -3791,6 +4035,24 @@ int main(int argc, char **argv) {
             }
             if (key == KEY_LOCK) {
                 lock_screen();
+                continue;
+            }
+            if (key == KEYCODE_ALT_UP) {               /* Alt+Tab chose a window */
+                if (menu_open == 4) menu_key('\n');
+                continue;
+            }
+            if (key & KEYMOD_ALT) {
+                switcher(key & KEYMOD_SHIFT);
+                continue;
+            }
+            if (key & KEYMOD_SUPER && (key & ~KEYMOD_SUPER) >= KEYCODE_UP && (key & ~KEYMOD_SUPER) <= KEYCODE_RIGHT) {
+                window_t *w = front();                 /* Windows key + an arrow: halves, maximise, minimise */
+                int k = w ? (int)(w - wins) : -1, to = key & ~KEYMOD_SUPER;
+                if (k < 0 || menu_open || panel_open) continue;
+                if (to == KEYCODE_LEFT || to == KEYCODE_RIGHT) snap_window(k, to == KEYCODE_RIGHT);
+                else if (to == KEYCODE_UP) { if (!w->zoomed) zoom_window(k); }
+                else if (w->zoomed) zoom_window(k);
+                else minimise_window(k);
                 continue;
             }
             if (key & KEYMOD_SUPER && key != KEY_CLOSE) continue;   /* (other Windows+ keys: nobody's) */

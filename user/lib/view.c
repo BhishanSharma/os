@@ -11,6 +11,7 @@
 #include <string.h>
 #include <os.h>
 #include <view.h>
+#include <files.h>
 
 static ui_window *win;
 static view_t *the_root;                          /* v_run's */
@@ -589,7 +590,8 @@ static int next_at(const char *s, int n, int i) {
 static int field_key(view_t *f, int key) {
     int n = (int)strlen(f->text);
     int at = f->caret < 0 || f->caret > n ? n : f->caret;
-    int base = KEYCODE_BASE(key), ctrl = key & KEYMOD_CTRL;
+    int base = KEYCODE_BASE(key), ctrl = key & KEYMOD_CTRL, typed;
+    char bytes[4];
     if (base == KEYCODE_LEFT || base == KEYCODE_RIGHT || base == KEYCODE_HOME || base == KEYCODE_END) {
         if (base == KEYCODE_HOME) at = 0;
         else if (base == KEYCODE_END) at = n;
@@ -647,10 +649,12 @@ static int field_key(view_t *f, int key) {
         int from = prev_at(f->text, at);               /* a whole character */
         memmove(f->text + from, f->text + at, (size_t)(n - at + 1));
         at = from;
-    } else if (key >= ' ' && key < 127) {
-        if (n >= (int)sizeof(f->text) - 1) return 1;
-        memmove(f->text + at + 1, f->text + at, (size_t)(n - at + 1));
-        f->text[at++] = (char)key;
+    } else if ((typed = ui_key_text(key, bytes)) != 0) {
+        if (f->flags & V_SECRET && typed > 1) return 1;   /* (passwords are ASCII, as at the sign-in) */
+        if (n + typed > (int)sizeof(f->text) - 1) return 1;
+        memmove(f->text + at + typed, f->text + at, (size_t)(n - at + 1));
+        memcpy(f->text + at, bytes, (size_t)typed);
+        at += typed;
     } else {
         return 0;                                      /* not for a field: let others have it */
     }
@@ -703,6 +707,33 @@ static void key(view_t *root, int k) {
     if (!used && k == '\t') focus_next(root);
 }
 
+static int row_at(view_t *t, int y) {
+    return y < t->y + head_h(t) ? -1 : t->first_row + (y - t->y - head_h(t)) / (t->row_h * S);
+}
+
+/* A right click: the menu of the view it is on, or of the nearest box round
+ * it. Custom views that asked for it (V_BUTTONS) get the event. */
+static void other_button(view_t *v, const struct ws_event *e) {
+    if (v && v->kind == V_CUSTOM && v->flags & V_BUTTONS) {
+        if (takes_keys(v)) v_focus(v);
+        to_custom(v, e);
+        return;
+    }
+    if (e->key != MOUSE_BUTTON_RIGHT) return;
+    for (; v; v = v->parent) {
+        if (!v->on_menu) continue;
+        int row = -1;
+        if (takes_keys(v)) v_focus(v);
+        if (v->kind == V_TABLE) {
+            row = row_at(v, e->y);
+            if (!row_selectable(v, row)) row = -1;
+            pick_row(v, row);
+        }
+        v->on_menu(v, row, e->x, e->y);
+        return;
+    }
+}
+
 static void handle(view_t *root, const struct ws_event *e) {
     view_t *v = hit(root, e->x, e->y);
     switch (e->type) {
@@ -726,6 +757,10 @@ static void handle(view_t *root, const struct ws_event *e) {
         if (v && v->kind == V_CUSTOM) to_custom(v, e);
         break;
     case WS_EV_DOWN:
+        if (e->key > MOUSE_BUTTON_LEFT) {              /* the right or middle button */
+            other_button(v, e);
+            break;
+        }
         if (takes_keys(v)) v_focus(v);
         if (clickable(v)) {
             pressed = v;
@@ -738,7 +773,7 @@ static void handle(view_t *root, const struct ws_event *e) {
             grab = v;
             to_custom(v, e);
         } else if (v && v->kind == V_TABLE && e->y >= v->y + head_h(v)) {
-            int row = v->first_row + (e->y - v->y - head_h(v)) / (v->row_h * S);
+            int row = row_at(v, e->y);
             if (row_selectable(v, row)) {
                 unsigned long now = uptime_ms();
                 int twice = row == last_click_row && now - last_click_ms < 450;
@@ -750,6 +785,10 @@ static void handle(view_t *root, const struct ws_event *e) {
         }
         break;
     case WS_EV_UP:
+        if (e->key > MOUSE_BUTTON_LEFT) {
+            if (v && v->kind == V_CUSTOM && v->flags & V_BUTTONS) to_custom(v, e);
+            break;
+        }
         if (grab) {
             view_t *g = grab;
             grab = 0;
@@ -832,6 +871,357 @@ int v_run(ui_window *w, view_t *root, int tick_ms, void (*tick)(void)) {
         while (quit_code < 0 && ui_poll(w, &e));
     }
 }
+
+/* ---- Menus ----------------------------------------------------------------- */
+
+static int item_h(const v_item *it) { return (it->label ? 28 : 9) * S; }
+static int item_ok(const v_item *it) { return it->label && !(it->flags & V_ITEM_OFF); }
+
+static void draw_items(const v_item *items, int n, int x, int y, int w, int h, int at) {
+    ui_canvas *c = &win->c;
+    ui_round(c, x, y, w, h, 8 * S, ui_color(UI_C_BORDER_STRONG));
+    ui_round(c, x + 1, y + 1, w - 2, h - 2, 8 * S - 1, ui_color(UI_C_CONTENT));
+    for (int i = 0, iy = y + 5 * S; i < n; iy += item_h(&items[i++])) {
+        const v_item *it = &items[i];
+        if (!it->label) {
+            ui_fill(c, x + 10 * S, iy + 4 * S, w - 20 * S, 1, ui_color(UI_C_SEPARATOR));
+            continue;
+        }
+        int ok = item_ok(it), sel = i == at && ok, ty = iy + (28 - 16) / 2 * S;
+        if (sel) ui_round(c, x + 5 * S, iy + S, w - 10 * S, 26 * S, 5 * S, ui_color(UI_C_ACCENT));
+        unsigned fg = ui_color(sel ? UI_C_ON_ACCENT : ok ? UI_C_LABEL : UI_C_TERTIARY);
+        ui_text(c, x + 14 * S, ty, it->label, fg, S);
+        if (it->key) ui_text(c, x + w - 14 * S - ui_text_width(it->key, S), ty, it->key,
+                             sel ? fg : ui_color(UI_C_TERTIARY), S);
+    }
+}
+
+int v_menu(const v_item *items, int n, int x, int y) {
+    if (!win || !the_root || n < 1) return 0;
+    v_update();                                        /* (the row just selected) */
+    int w = 0, h = 10 * S, at = -1, done = 0, id = 0, moved = 0, x0 = x, y0 = y;
+    for (int i = 0; i < n; i++) {
+        h += item_h(&items[i]);
+        if (!items[i].label) continue;
+        int iw = ui_text_width(items[i].label, S) + (items[i].key ? ui_text_width(items[i].key, S) + 28 * S : 0);
+        if (iw > w) w = iw;
+    }
+    w += 28 * S;
+    if (w < 160 * S) w = 160 * S;
+    if (x + w > win->c.w - 4 * S) x = win->c.w - 4 * S - w;
+    if (y + h > win->c.h - 4 * S) y = win->c.h - 4 * S - h;
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    ui_noclip(&win->c);
+    ui_shadow(&win->c, x, y, w, h, 8 * S, 10 * S, 70);
+    draw_items(items, n, x, y, w, h, at);
+    struct ws_event e;
+    int pass = 0;
+    while (!done) {
+        if (win->c.dx1 > win->c.dx0) ui_present(win);
+        ui_wait(win, &e, 0);
+        int was = at, over = -1;
+        if (e.type == WS_EV_MOVE || e.type == WS_EV_DOWN || e.type == WS_EV_UP)
+            for (int i = 0, iy = y + 5 * S; i < n; iy += item_h(&items[i++]))
+                if (ui_inside(e.x, e.y, x, iy, w, item_h(&items[i])) && item_ok(&items[i])) over = i;
+        switch (e.type) {
+        case WS_EV_MOVE:
+            if (e.x - x0 > 4 * S || x0 - e.x > 4 * S || e.y - y0 > 4 * S || y0 - e.y > 4 * S) moved = 1;
+            at = over;
+            break;
+        case WS_EV_DOWN:                               /* outside: put it away */
+            if (over >= 0) id = items[over].id;
+            done = over >= 0 || !ui_inside(e.x, e.y, x, y, w, h);
+            break;
+        case WS_EV_UP:                                 /* pressed, moved to an item, let go */
+            if (moved && over >= 0 && e.key == MOUSE_BUTTON_RIGHT) id = items[over].id, done = 1;
+            break;
+        case WS_EV_KEY:
+            if (e.key == 27) done = 1;
+            else if (e.key == KEYCODE_DOWN || e.key == KEYCODE_UP) {
+                int step = e.key == KEYCODE_DOWN ? 1 : n - 1;
+                at = at < 0 ? (step == 1 ? n - 1 : 0) : at;
+                for (int i = 0; i < n; i++)
+                    if (item_ok(&items[at = (at + step) % n])) break;
+                if (!item_ok(&items[at])) at = -1;
+            } else if ((e.key == '\n' || e.key == '\r') && at >= 0) id = items[at].id, done = 1;
+            break;
+        case WS_EV_WHEEL: break;
+        default: pass = done = 1;                      /* closed, resized, new colours: for the views */
+        }
+        if (at != was && !done) draw_items(items, n, x, y, w, h, at);
+    }
+    all_dirty(the_root);
+    if (pass) handle(the_root, &e);
+    return id;
+}
+
+/* ---- Sheets ------------------------------------------------------------------ */
+
+int v_sheet(view_t *sheet, view_t *first) {
+    if (!win || !the_root || !sheet) return 0;
+    set_hot(0);
+    view_t *root = the_root, *was = focus;
+    int (*hook)(void) = close_hook, quit = quit_code;
+    pressed = grab = 0;
+    focus = first;
+    close_hook = 0;
+    int r = v_run(win, sheet, 0, 0);
+    free_tree(sheet);
+    hot = pressed = grab = 0;
+    last_click_row = -1;
+    the_root = root;
+    focus = was;
+    close_hook = hook;
+    quit_code = quit;
+    relayout = 1;
+    all_dirty(root);
+    return r;
+}
+
+static void sheet_ok(view_t *b) { (void)b; v_quit(1); }
+static void sheet_cancel(view_t *b) { (void)b; v_quit(0); }
+static int sheet_key(view_t *v, int k) {
+    (void)v;
+    if (k != 27) return 0;
+    v_quit(0);
+    return 1;
+}
+
+static view_t *sheet_root(const char *title) {
+    view_t *root = v_box(0, V_COLUMN);
+    root->gap = 12;
+    root->on_key = sheet_key;
+    v_label(root, title)->style = UI_BOLD;
+    return root;
+}
+
+static view_t *sheet_buttons(view_t *root, const char *ok, const char *cancel) {
+    view_t *row = v_box(root, V_ROW);
+    row->pad = 0;
+    v_spacer(row);
+    if (cancel) v_button(row, cancel, sheet_cancel);
+    view_t *b = v_button(row, ok, sheet_ok);
+    b->flags = UI_BTN_DEFAULT;
+    return b;
+}
+
+int v_ask(const char *title, const char *message, const char *ok, const char *cancel) {
+    view_t *root = sheet_root(title);
+    /* (longer than a view's text: as many paragraphs as it takes) */
+    for (const char *p = message; *p;) {
+        char part[128];
+        int n = snprintf(part, sizeof(part), "%s", p) < (int)sizeof(part) ? (int)strlen(p) : (int)sizeof(part) - 1;
+        if (p[n]) {
+            while (n > 1 && part[n - 1] != ' ') n--;
+            if (n <= 1) n = (int)sizeof(part) - 1;
+        }
+        part[n] = 0;
+        whole_chars(part, n);
+        v_text(root, part);
+        p += strlen(part) ? strlen(part) : 1;
+    }
+    v_spacer(root);
+    view_t *b = sheet_buttons(root, ok, cancel);
+    return v_sheet(root, b);
+}
+
+static view_t *prompt_field;
+static char *prompt_out;
+static int prompt_max;
+static void prompt_ok(view_t *v) {
+    (void)v;
+    if (!prompt_field->text[0]) return;
+    snprintf(prompt_out, (size_t)prompt_max, "%s", prompt_field->text);
+    v_quit(1);
+}
+
+int v_prompt(const char *title, char *text, int max, const char *ok) {
+    view_t *root = sheet_root(title);
+    prompt_field = v_field(root, text, prompt_ok);
+    prompt_out = text;
+    prompt_max = max;
+    v_spacer(root);
+    sheet_buttons(root, ok, "Cancel")->on_click = prompt_ok;
+    return v_sheet(root, prompt_field);
+}
+
+/* ---- Open and Save ------------------------------------------------------------- */
+
+static struct {
+    int save, n, max;
+    char dir[FILES_PATH], *out;
+    struct os_dirent *e;
+    const char *const *endings;
+    view_t *where, *table, *name, *note, *ok;
+} fd;
+
+static int ending_shown(const char *name) {
+    if (!fd.endings) return 1;
+    size_t n = strlen(name);
+    for (const char *const *end = fd.endings; *end; end++)
+        if (n >= strlen(*end) && path_ci_same(name + n - strlen(*end), *end)) return 1;
+    return 0;
+}
+
+static void fd_cell(view_t *t, int row, int col, char *out, int max) {
+    (void)t;
+    const struct os_dirent *e = &fd.e[row];
+    if (col == 0) snprintf(out, (size_t)max, "%s", e->name);
+    else if (e->is_dir) snprintf(out, (size_t)max, "Folder");
+    else if (e->size < 1000) snprintf(out, (size_t)max, "%u bytes", e->size);
+    else snprintf(out, (size_t)max, "%u KB", e->size / 1000);
+}
+static const char *fd_icon(view_t *t, int row) { (void)t; return fd.e[row].is_dir ? "folder" : "file"; }
+
+static void fd_load(const char *dir) {
+    struct os_dirent *e;
+    int n = files_list(dir, &e), k = 0;
+    if (n < 0) {
+        v_set_text(fd.note, files_error(n));
+        return;
+    }
+    for (int i = 0; i < n; i++)
+        if (e[i].is_dir || ending_shown(e[i].name)) e[k++] = e[i];
+    free(fd.e);
+    fd.e = e;
+    fd.n = k;
+    if (dir != fd.dir) snprintf(fd.dir, sizeof(fd.dir), "%s", dir);
+    v_set_text(fd.where, strlen(dir) > 60 ? dir + strlen(dir) - 60 : dir);
+    v_set_text(fd.note, k ? "" : "Nothing to show in this folder");
+    fd.table->first_row = 0;
+    v_table_select(fd.table, -1);
+    v_table_rows(fd.table, k);
+    v_dirty(fd.table);
+}
+
+static void fd_enter(const char *name) {
+    char to[FILES_PATH];
+    if (path_join(to, sizeof(to), fd.dir, name) == 0) fd_load(to);
+}
+
+static void fd_up(view_t *b) {
+    (void)b;
+    char to[FILES_PATH];
+    if (path_parent(to, sizeof(to), fd.dir) == 0) fd_load(to);
+}
+
+static void fd_home(view_t *b) {
+    (void)b;
+    struct os_user u;
+    if (getuser(&u) == 0 && u.home[0]) fd_load(u.home);
+}
+
+static void fd_new(view_t *b) {
+    (void)b;
+    char name[128] = "New Folder", path[FILES_PATH];
+    if (!v_prompt("New Folder", name, sizeof(name), "Create")) return;
+    int r = strchr(name, '/') ? SYSERR_BADNAME : path_join(path, sizeof(path), fd.dir, name);
+    if (r == 0) r = mkdir(path);
+    if (r < 0) v_set_text(fd.note, files_error(r));
+    else fd_load(path);
+}
+
+static void fd_done(view_t *b) {
+    (void)b;
+    char path[FILES_PATH];
+    int row = fd.table->selected;
+    if (!fd.save || (focus == fd.table && row >= 0 && fd.e[row].is_dir)) {
+        if (row < 0) return;
+        if (fd.e[row].is_dir) {
+            fd_enter(fd.e[row].name);
+            return;
+        }
+    }
+    const char *name = fd.save ? fd.name->text : fd.e[row].name;
+    if (!name[0]) return;
+    int r = fd.save && strchr(name, '/') ? SYSERR_BADNAME : path_join(path, sizeof(path), fd.dir, name);
+    struct os_stat st;
+    if (r == 0 && (int)strlen(path) >= fd.max) r = SYSERR_BADNAME;
+    if (r == 0 && fd.save && stat(path, &st) == 0) {
+        char q[200];
+        if (st.is_dir) r = SYSERR_EXIST;
+        else {
+            snprintf(q, sizeof(q), "\"%s\" is already there.", name);
+            if (!v_ask(q, "Saving replaces what is in it.", "Replace", "Cancel")) return;
+        }
+    }
+    if (r < 0) {
+        v_set_text(fd.note, files_error(r));
+        return;
+    }
+    snprintf(fd.out, (size_t)fd.max, "%s", path);
+    v_quit(1);
+}
+
+static void fd_picked(view_t *t, int row) {
+    (void)t;
+    if (fd.save && row >= 0 && !fd.e[row].is_dir && strlen(fd.e[row].name) < sizeof(fd.name->text))
+        v_set_text(fd.name, fd.e[row].name);
+}
+static void fd_opened(view_t *t, int row) {
+    v_table_select(t, row);
+    v_focus(t);
+    fd_done(t);
+}
+
+static int file_dialog(int save, const char *title, char *path, int max, const char *const *endings) {
+    if (!win || !the_root) return 0;
+    memset(&fd, 0, sizeof(fd));
+    fd.save = save;
+    fd.out = path;
+    fd.max = max;
+    fd.endings = endings;
+    view_t *root = sheet_root(title), *bar = v_box(root, V_ROW);
+    root->gap = 8;
+    bar->pad = 0;
+    bar->align = V_CENTER;
+    view_t *b = v_button(bar, "Up", fd_up);
+    b->want_w = 60;
+    b = v_button(bar, "Home", fd_home);
+    b->want_w = 70;
+    fd.where = v_label(bar, "");
+    fd.where->flex = 1;
+    fd.where->color = UI_C_SECONDARY;
+    if (save) v_button(bar, "New Folder", fd_new);
+    static const char *heads[] = { "Name", "Size" };
+    static const int widths[] = { 320, 100 };
+    fd.table = v_table(root, 2, heads, widths, fd_cell);
+    fd.table->row_icon = fd_icon;
+    fd.table->on_open = fd_opened;
+    fd.table->on_select = fd_picked;
+    char full[FILES_PATH], dir[FILES_PATH];
+    struct os_stat st;
+    if (path_full(full, sizeof(full), path[0] ? path : ".") < 0) snprintf(full, sizeof(full), "/");
+    int is_dir = !path[0] || (stat(full, &st) == 0 && st.is_dir);
+    if (!path[0]) getcwd(dir, sizeof(dir));
+    else if (is_dir) snprintf(dir, sizeof(dir), "%s", full);
+    else path_parent(dir, sizeof(dir), full);
+    if (save) {
+        view_t *row = v_box(root, V_ROW);
+        row->pad = 0;
+        row->align = V_CENTER;
+        v_label(row, "Name");
+        fd.name = v_field(row, is_dir ? "" : path_name(full), fd_done);
+        fd.name->flex = 1;
+    }
+    fd.note = v_label(root, "");
+    fd.note->color = UI_C_SECONDARY;
+    fd.ok = sheet_buttons(root, save ? "Save" : "Open", "Cancel");
+    fd.ok->on_click = fd_done;
+    snprintf(fd.dir, sizeof(fd.dir), "/");
+    fd_load(dir);
+    if (!fd.e) fd_load("/");
+    int r = v_sheet(root, save ? fd.name : fd.table);
+    free(fd.e);
+    fd.e = 0;
+    return r;
+}
+
+int v_file_open(const char *title, char *path, int max, const char *const *endings) {
+    return file_dialog(0, title, path, max, endings);
+}
+int v_file_save(const char *title, char *path, int max) { return file_dialog(1, title, path, max, 0); }
 
 static void alert_ok(view_t *b) {
     (void)b;

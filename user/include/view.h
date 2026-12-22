@@ -36,6 +36,7 @@ enum { V_START, V_CENTER, V_END, V_STRETCH };   /* where children sit across it 
 #define V_SECRET   0x100                        /* a field shows dots */
 #define V_INSET    0x200                        /* a table: no stripes, a rounded selection (a sidebar) */
 #define V_TOGGLED  0x400                        /* a button shown held down (a tool that is on) */
+#define V_BUTTONS  0x800                        /* a custom view: the right and middle buttons' events too (e->key) */
 
 #define V_MAX_COLS 8
 #define V_MAX_ROWS 512
@@ -74,6 +75,9 @@ struct view {
     int (*row_header)(view_t *v, int row);         /* 1: a section heading (not selectable) */
     void (*on_select)(view_t *v, int row);
     void (*on_open)(view_t *v, int row);           /* double-click or Return */
+    /* any view: a right click on it, or inside where nothing else has a menu.
+     * row: a table's (selected first; -1: below the rows). Usually calls v_menu(items, n, x, y). */
+    void (*on_menu)(view_t *v, int row, int x, int y);
     unsigned row_hash[V_MAX_ROWS];             /* what each visible row showed (to redraw only changes) */
     int recheck;                               /* compare the rows on the next pass */
     /* the toolkit's */
@@ -120,5 +124,28 @@ void v_update(void);                            /* draw what changed now (before
 /* A small window of its own: an icon, a bold line, the reason, OK. Waits until
  * it is closed (on the desktop; else it prints). E.g. a file that cannot be opened. */
 void v_alert(const char *icon, const char *title, const char *message);
+
+/* A menu at a point of the window (on_menu gives it; under a button: its x and
+ * y + h). Waits for the choice -> its id, 0: none. */
+#define V_ITEM_OFF 1                            /* grey: cannot be chosen */
+typedef struct {
+    const char *label, *key;                    /* label 0: a line between groups; key: the shortcut shown, or 0 */
+    int id, flags;
+} v_item;
+int v_menu(const v_item *items, int n, int x, int y);
+
+/* A sheet: another tree in place of the window's until v_quit(code), Esc or the
+ * close button (0); then the window's own is back. Frees `sheet`. `first`
+ * gets the keys (0: the first that takes them). Only while v_run is running. */
+int v_sheet(view_t *sheet, view_t *first);
+/* Sheets made with it: a question (cancel 0: only one button) -> 1: ok; a line
+ * of text to type (up to 127 bytes) -> 1: `text` is the new one. */
+int v_ask(const char *title, const char *message, const char *ok, const char *cancel);
+int v_prompt(const char *title, char *text, int max, const char *ok);
+/* Choose a file to open, or (save) a folder and a name to save as; it asks
+ * before replacing one. `path`: where to start (a file or a folder), then the
+ * file chosen. `endings` (".PNG", ".BMP", 0): the files shown; 0: all. -> 1, 0: cancelled */
+int v_file_open(const char *title, char *path, int max, const char *const *endings);
+int v_file_save(const char *title, char *path, int max);
 
 #endif

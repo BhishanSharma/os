@@ -115,6 +115,7 @@ int ui_glyph(ui_canvas *c, int x, int y, unsigned cp, unsigned color, int scale)
 unsigned ui_utf8(const char **s);           /* the next character of a UTF-8 string, *s moved past it */
 int ui_utf8_len(const char *s);              /* how many characters */
 int ui_utf8_put(char *out, unsigned cp);     /* its UTF-8 bytes into out (up to 4) -> how many */
+int ui_key_text(int key, char *out);         /* the character a key types, as UTF-8 (up to 4 bytes) -> how many, 0: none */
 
 /* The clipboard (shared by the user's programs): text copied with Ctrl+C or
  * Ctrl+X, pasted with Ctrl+V. Fields and TextEdit use it; so can any program. */

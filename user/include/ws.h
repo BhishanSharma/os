@@ -40,8 +40,9 @@ enum { WS_EV_KEY = 1, WS_EV_DOWN, WS_EV_UP, WS_EV_MOVE, WS_EV_WHEEL, WS_EV_CLOSE
 struct ws_event {
     int type;
     int x, y;              /* in the window's content */
-    int key;               /* WS_EV_KEY: the getkey() code; WS_EV_WHEEL: steps */
-    int buttons;
+    int key;               /* WS_EV_KEY: the getkey() code; WS_EV_WHEEL: steps;
+                              WS_EV_DOWN, WS_EV_UP: which button (MOUSE_BUTTON_LEFT, _RIGHT, _MIDDLE) */
+    int buttons;           /* the buttons held now, MOUSE_BUTTON_* */
 };
 
 /* Appearance settings the window server keeps in every surface (`prefs`), so a
@@ -78,6 +79,7 @@ struct ws_settings {
     struct os_pointer pointer;             /* the mouse and the touchpad (the server passes it to the kernel) */
     int large_text;                        /* Accessibility: everything twice as large (from the next login;
                                               on a screen at least 1600 pixels wide) */
+    struct os_region region;               /* the time zone and the keyboard layout (passed to the kernel too) */
 };
 
 /* The clipboard: text every program of the user's session shares

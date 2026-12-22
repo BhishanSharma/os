@@ -413,6 +413,12 @@ int ui_utf8_len(const char *s) {
     return n;
 }
 
+int ui_key_text(int key, char *out) {
+    if (key >= ' ' && key < 127) return ui_utf8_put(out, (unsigned)key);
+    if (key == 0x80) return ui_utf8_put(out, 0x20AC);  /* the euro (the other layouts' keys are Latin-1) */
+    return key >= 0xA0 && key <= 0xFF ? ui_utf8_put(out, (unsigned)key) : 0;
+}
+
 int ui_utf8_put(char *out, unsigned cp) {
     if (cp < 0x80) { out[0] = (char)cp; return 1; }
     if (cp < 0x800) { out[0] = (char)(0xC0 | cp >> 6); out[1] = (char)(0x80 | (cp & 63)); return 2; }
