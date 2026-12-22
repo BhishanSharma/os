@@ -100,5 +100,6 @@ that is an ELF file, nothing outside the app's folder) and installs at most
 - The sandbox: the window server calls `sandbox(SANDBOX_NEXT, folders,
   network)` before it starts an installed app; the kernel keeps it in the
   process (`sys/process.c`, inherited by what it starts), the VFS asks it
-  about every path (`vfs_set_path_check`) and the network calls check it.
+  about every path (`vfs_set_path_check`) and the network calls check it. The kernel's own shell commands
+  (`kcommand`) are refused in a sandbox.
   `attack sandbox` (system test `user`) tries to get out.

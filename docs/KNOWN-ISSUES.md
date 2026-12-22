@@ -23,6 +23,17 @@ move to the "Fixed" section below so you can see what changed and where.
 
 ## Fixed
 
+### Three ways a program could get around or stop the kernel (fixed)
+
+* A sandboxed app without the network could still download through the kernel's own
+  shell (`kcommand("download ...")`). `kcommand` now returns `SYSERR_PERM` in a sandbox.
+* A debug trap (a program can set EFLAGS.TF itself) took the big kernel lock and never
+  gave it back, which froze the other cores. `exception_handler` now leaves the lock.
+* Appending to a file of more than 2 GiB made `file_grow` double a 32-bit size to 0 and
+  loop forever with the lock held. It now fails with `SYSERR_NOMEM`.
+
+System tests: `attack` and `user` (`user/programs/attack.c`).
+
 ### SMAP, and kernel mappings on other cores (fixed)
 
 SMAP is on where the CPU has it: the kernel can touch program memory only during a

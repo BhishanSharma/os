@@ -4,7 +4,10 @@
 //   sigreturn  return from a "signal handler" to a kernel address
 //   tramp      a signal trampoline in the kernel
 //   port       take over the "echo" service (launchd's echod, as root)
-//   sandbox    a sandboxed program reads the home, uses the network, widens its box
+//   sandbox    a sandboxed program reads the home, uses the network, widens its
+//              box, runs a command of the kernel's own shell
+//   trap       single-steps itself: the kernel must not keep its lock after that
+//   append F   opens F, a file of more than 2 GiB, to append to it
 #include <stdio.h>
 #include <string.h>
 #include <os.h>
@@ -46,6 +49,39 @@ static int evil_elf(void) {
 
 static void handler(int sig) { (void)sig; }
 
+static volatile unsigned long calls;
+static volatile int stop;
+
+static void caller(void *arg) {
+    (void)arg;
+    struct os_user u;
+    while (!stop) {
+        getuser(&u);                                      /* (a call that takes the kernel lock) */
+        calls++;
+    }
+    thread_exit(0);
+}
+
+/* Debug traps on a few instructions (EFLAGS.TF, which any program can set),
+ * then only computing and reading the clock, which needs no lock: a thread on
+ * another core must still get its system calls done. */
+static int trap_keeps_lock(void) {
+    if (thread_create(caller, 0) < 0) return -1;
+    while (calls < 10) sleep_ms(1);
+    __asm__ volatile("lea -128(%%rsp), %%rsp\n"           /* (past the red zone) */
+                     "pushfq\n orq $0x100, (%%rsp)\n popfq\n"
+                     "nop\n"
+                     "pushfq\n andq $~0x100, (%%rsp)\n popfq\n"
+                     "lea 128(%%rsp), %%rsp" ::: "memory", "cc");
+    unsigned long before = calls;
+    long t0 = os_syscall(SYS_UPTIME, 0, 0, 0);
+    while (os_syscall(SYS_UPTIME, 0, 0, 0) - t0 < 500) { }
+    unsigned long done = calls - before;
+    stop = 1;
+    printf("attack trap: %lu calls on the other thread meanwhile\n", done);
+    return done < 100;
+}
+
 /* Run in a sandbox of /TMP/box only: the home, the network and a wider box
  * must all be refused, the box itself not. */
 static void in_sandbox(void) {
@@ -67,6 +103,7 @@ static void in_sandbox(void) {
     unsigned char ip[4];
     say("sandbox network", os_syscall(SYS_RESOLVE, (long)"example.com", (long)ip, 0) == SYSERR_PERM);
     say("sandbox widen", sandbox(SANDBOX_SELF, u.home, 1) != 0);
+    say("sandbox kcommand", kcommand("download http://example.com/ /TMP/box/page") == SYSERR_PERM);
     fd = open("/TMP/box/ok.txt", OPEN_WRITE);
     printf("attack sandbox: its own folder %s\n", fd >= 0 && close(fd) == 0 ? "works" : "FAILS");
 }
@@ -92,8 +129,13 @@ int main(int argc, char **argv) {
     } else if (!strcmp(kind, "port")) {
         int port = port_create();
         say("port", port >= 0 && port_register("echo", port) != 0);
+    } else if (!strcmp(kind, "trap")) {
+        say("trap", trap_keeps_lock() == 0);
+    } else if (!strcmp(kind, "append") && argc > 2) {
+        printf("attack append: trying\n");
+        say("append", open(argv[2], OPEN_APPEND) == SYSERR_NOMEM);
     } else {
-        printf("attack elf|sigreturn|tramp|port\n");
+        printf("attack elf|sigreturn|tramp|port|sandbox|trap|append <file>\n");
         return 1;
     }
     return 0;

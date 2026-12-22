@@ -29,7 +29,7 @@
 #define SYS_TASKINFO 19  /* taskinfo(slot, struct os_task *)             -> 1 used, 0 free slot, <0 past the end */
 #define SYS_CHDIR   20   /* chdir(path)                                  -> 0          */
 #define SYS_GETCWD  21   /* getcwd(buf, size)                            -> length     */
-#define SYS_KCOMMAND 22  /* kcommand(line): run a built-in kernel command -> 1, 0 if unknown */
+#define SYS_KCOMMAND 22  /* kcommand(line): run a built-in kernel command -> 1, 0 if unknown (SYSERR_PERM in a sandbox) */
 #define SYS_CTRLC   23   /* ctrlc(mode): what Ctrl+C does to this program -> 0         */
 #define SYS_UNAME   24   /* uname(struct os_uname *)                     -> 0          */
 #define SYS_MOUSE   25   /* getmouse(struct os_mouse *): takes the mouse while in the foreground -> 1, 0 if no mouse */

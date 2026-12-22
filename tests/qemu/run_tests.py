@@ -460,8 +460,31 @@ def test_user():
         out = m.run("attack port", 60)                # echod (root) has "echo": not boss's to take
         check("attack port: refused" in out, "an everyday user took over a root service", out)
         out = m.run("attack sandbox", 60)             # stage 10: an app's sandbox holds
-        check(out.count(": refused") == 3 and "NOT REFUSED" not in out and "folder works" in out,
+        check(out.count(": refused") == 4 and "NOT REFUSED" not in out and "folder works" in out,
               "the sandbox", out)
+    finally:
+        m.stop()
+
+
+def test_attack():
+    """What a program must not do to the whole kernel: keep its lock with a
+    debug trap, or hang it by appending to a file of more than 2 GiB."""
+    image = os.path.join(OUT, "attack-nvme.img")
+    shutil.copy(asset("nvme-files.img"), image)
+    with open(image, "r+b") as f:                     # blob.bin's folder entry says 3 GiB
+        at = f.read(64 << 20).find(b"BLOB    BIN")
+        check(at > 0, "no BLOB.BIN in the test disk")
+        f.seek(at + 28)
+        f.write((3 << 30).to_bytes(4, "little"))
+    m = Machine("attack", usb_stick() + nvme(image))
+    try:
+        m.expect(r"Files\s+on the NVMe TERMINALOS partition", 120)
+        login(m)
+        out = m.run("attack trap", 60)
+        check("attack trap: refused" in out, "a debug trap keeps the kernel lock", out)
+        out = m.run("attack append /blob.bin", 60)
+        check("attack append: refused" in out, "appending to a 3 GiB file", out)
+        check("still here" in m.run("echo still here"), "the shell after the attacks")
     finally:
         m.stop()
 
@@ -1079,7 +1102,7 @@ def test_logs():
 
 
 TESTS = [("boot", test_boot), ("files", test_files), ("fault", test_fault), ("panic", test_panic),
-         ("kernel", test_kernel), ("desktop", test_desktop), ("polish", test_polish), ("gui", test_gui), ("apps", test_apps), ("zoom", test_zoom), ("logs", test_logs), ("user", test_user), ("video", test_nvme_video), ("bundle", test_bundle), ("storage", test_storage), ("sleep", test_sleep), ("dynamic", test_dynamic), ("ports", test_ports), ("install", test_install), ("sata", test_sata), ("hub", test_hub), ("tablet", test_tablet), ("usbnet", test_usbnet), ("network", test_network),
+         ("kernel", test_kernel), ("desktop", test_desktop), ("polish", test_polish), ("gui", test_gui), ("apps", test_apps), ("zoom", test_zoom), ("logs", test_logs), ("user", test_user), ("attack", test_attack), ("video", test_nvme_video), ("bundle", test_bundle), ("storage", test_storage), ("sleep", test_sleep), ("dynamic", test_dynamic), ("ports", test_ports), ("install", test_install), ("sata", test_sata), ("hub", test_hub), ("tablet", test_tablet), ("usbnet", test_usbnet), ("network", test_network),
          ("bios", test_legacy_bios)]
 NEEDS_INTERNET = {"network"}
 # Tests of programs only the full toolchain builds (myos-ladybird: build.ps1).

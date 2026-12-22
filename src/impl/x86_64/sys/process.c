@@ -235,6 +235,7 @@ static void leave_cwd(const char *saved) {
 
 static int file_grow(file_t *f, uint32_t need) {
     if (need <= f->capacity) return 0;
+    if (need > 0x80000000u) return -1;                  /* (doubling would wrap to 0 and never end) */
     uint32_t cap = f->capacity ? f->capacity : 4096;
     while (cap < need) cap *= 2;
     uint8_t *data = kmalloc(cap);
@@ -2025,6 +2026,7 @@ static int tap_key(void) {                             /* -1: not tapped; 0: no 
 
 static int64_t sys_kcommand(uint64_t line_ptr) {
     char line[256], saved[256];
+    if (P()->sandbox.on) return SYSERR_PERM;            /* (they reach the network, power, ...: not for apps) */
     if (copy_user_string(line, line_ptr, sizeof(line)) != 0) return SYSERR_FAULT;
     process_t *p = P();
     file_t *out = fd_get(1), *in = fd_get(0);
