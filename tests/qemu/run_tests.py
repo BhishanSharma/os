@@ -778,6 +778,226 @@ def test_tablet():
         m.stop()
 
 
+def desktop(name, port, programs):
+    """A machine with a USB tablet (q moves the pointer to exact pixels),
+    logged in as root. -> (m, q, start): start() opens the desktop with the
+    programs and returns its (width, height, scale)."""
+    m = Machine(name, usb_stick() + ["-device", "usb-tablet,bus=xhci.0",
+                                     "-qmp", "tcp:127.0.0.1:%d,server=on,wait=off" % port])
+    q = QMP(port)
+    login(m)
+
+    def start(what=programs):
+        begin = len(m.text())
+        m.type("windowserver " + what)
+        ws = m.expect(r"windowserver: (\d+)x(\d+), scale (\d)", 30, since=begin)
+        return int(ws.group(1)), int(ws.group(2)), int(ws.group(3))
+    return m, q, start
+
+
+def window_rect(m, title, since=0):
+    """Where the desktop put a window: its content's x, y, w, h."""
+    r = m.expect(r"windowserver: window %s at (\d+),(\d+) (\d+)x(\d+)" % title, 30, since=since)
+    return [int(v) for v in r.groups()]
+
+
+def leave_desktop(m):
+    m.keys("meta_l-q")
+    m.expect(PROMPT, 20)
+
+
+def test_windows():
+    """Clicks shorter than a frame all arrive; a window is resized by its edge;
+    Alt+Tab switches; Windows+Left fills half; the right button reaches the app."""
+    m, q, start = desktop("windows", 4447, "finder:/ terminal")
+    try:
+        w, h, s = start()
+        x, y, ww, wh = window_rect(m, "Files")
+        window_rect(m, "Terminal")
+        time.sleep(3)
+        begin = len(m.text())
+        q.move(w - 5, h - 5, w, h)                          # the bare wall
+        time.sleep(0.5)
+        for _ in range(8):
+            q.button(True)
+            q.button(False)
+            time.sleep(0.03)                                # (one USB report each, at least)
+        time.sleep(3)
+        n = len(re.findall(r"click at", m.text()[begin:]))
+        check(n == 8, "8 quick clicks, %d arrived" % n)
+        m.keys("alt-tab")
+        m.expect(r"windowserver: switch to (Files|System Disk|/)", 10, since=begin)
+        time.sleep(1)
+        m.screenshot("windows-switched")
+        q.drag(x + ww, y + wh // 2, x + ww - 60 * s, y + wh // 2 + 30, w, h)
+        r = m.expect(r"windowserver: resize .* to (\d+)x(\d+)", 15, since=begin)
+        check(abs(int(r.group(1)) - (ww - 60 * s)) <= 4 and int(r.group(2)) == wh,
+              "the right edge moved by 60: %dx%d became %sx%s" % (ww, wh, r.group(1), r.group(2)))
+        time.sleep(1)
+        s = ww // 640                                       # (the apps' scale; the desktop's can be smaller)
+        q.click(x + 300 * s, y + 86 * s, w, h, "right")
+        m.expect(r"click 2 at %d,%d" % (x + 300 * s, y + 86 * s), 10, since=begin)
+        time.sleep(1)
+        m.screenshot("windows-menu")
+        m.keys("esc")
+        m.keys("meta_l-left")
+        m.expect(r"windowserver: snap .* to \d+x\d+", 10, since=begin)
+        time.sleep(2)
+        m.screenshot("windows-snapped")
+        check("[ERROR]" not in m.text()[begin:], "a program crashed", m.text()[begin:])
+        leave_desktop(m)
+    finally:
+        m.stop()
+
+
+def test_fileops():
+    """Files: copy, new folder, rename, cut and paste, the Trash and Put Back."""
+    m, q, start = desktop("fileops", 4448, "finder:/TMP/T")
+    try:
+        m.run("mkdir /TMP/T")
+        m.run("cp /DOCK.CFG /TMP/T/alpha.txt")
+        w, h, s = start()
+        x, y, ww, wh = window_rect(m, "Files")
+        s = ww // 640                                       # (the apps' scale; the desktop's can be smaller)
+        time.sleep(3)
+        m.keys("a", "ctrl-c", "ctrl-v")                     # "alpha (2).txt"
+        time.sleep(1.5)
+        m.keys("ctrl-n", "ctrl-u")
+        m.type("box")
+        time.sleep(1)
+        m.keys("ctrl-e", "ctrl-u")
+        m.type("crate")
+        time.sleep(1)
+        m.screenshot("fileops")
+        row = lambda i: y + (46 + 28 + 24 * i + 12) * s     # (crate, alpha (2).txt, alpha.txt)
+        q.click(x + 300 * s, row(1), w, h, "right")         # the menu: Cut
+        time.sleep(1)
+        m.screenshot("fileops-menu")
+        q.click(x + 330 * s, row(1) + (5 + 28 * 3 + 9 + 14) * s, w, h)
+        time.sleep(1)
+        m.keys("c", "ret")                                  # into crate
+        time.sleep(1)
+        m.keys("ctrl-v")
+        time.sleep(1.5)
+        m.keys("backspace")
+        time.sleep(1)
+        m.keys("a", "delete")                               # alpha.txt to the Trash
+        time.sleep(1.5)
+        m.screenshot("fileops-trash")
+        leave_desktop(m)
+        out = m.run("ls /TMP/T/crate")
+        check("alpha (2).txt" in out, "Cut and Paste into the folder", out)
+        out = m.run("ls /TMP/T")
+        check("crate" in out and "alpha" not in out and "box" not in out, "rename, and Move to Trash", out)
+        want = m.run("cat /DOCK.CFG")
+        check(m.run('cat "/TMP/T/crate/alpha (2).txt"') == want, "the copy is not the same")
+        out = m.run("ls /Trash")
+        check("alpha.txt" in out, "not in the Trash", out)
+
+        begin = len(m.text())
+        w, h, s = start("finder:/Trash")
+        x, y, ww, wh = window_rect(m, "Files", begin)
+        s = ww // 640
+        time.sleep(3)
+        q.click(x + 300 * s, row(0), w, h, "right")
+        time.sleep(1)
+        m.screenshot("fileops-putback")
+        q.click(x + 330 * s, row(0) + (5 + 14) * s, w, h)
+        time.sleep(1.5)
+        leave_desktop(m)
+        out = m.run("ls /TMP/T")
+        check("alpha.txt" in out, "Put Back", out)
+        check("alpha.txt" not in m.run("ls /Trash"), "still in the Trash")
+        check(m.run("cat /TMP/T/alpha.txt") == want, "the file put back is not the same")
+    finally:
+        m.stop()
+
+
+def test_dialogs():
+    """Paint's Save dialog (and Replace?); TextEdit asks before dropping changes,
+    opens another file from the Open dialog, and saves it."""
+    m, q, start = desktop("dialogs", 4450, "paint")
+    try:
+        m.run("mkdir /TMP/D")
+        m.run("cp /DOCK.CFG /TMP/D/one.txt")
+        m.run("cp /DOCK.CFG /TMP/D/two.txt")
+        for name in ("dialogs-save", "dialogs-replace"):    # (the second time: the file is there)
+            start()
+            time.sleep(7)                                   # (Paint opens, on a slow computer too)
+            m.keys("ctrl-s")
+            time.sleep(2)
+            m.keys("ctrl-u")
+            m.type("art.bmp")
+            time.sleep(2)
+            m.screenshot(name)
+            if name == "dialogs-save":
+                leave_desktop(m)
+                check("art.bmp" in m.run("ls /"), "Paint did not save art.bmp")
+                m.run("rm /art.bmp")
+                m.run("cp /DOCK.CFG /art.bmp")
+        m.keys("ret")                                       # Replace
+        time.sleep(2)
+        leave_desktop(m)
+        out = m.run("ls -l /art.bmp")                       # (megabytes, not DOCK.CFG's 323 bytes)
+        check(re.search(r"MiB", out), "Replace did not write the drawing", out)
+        start("textedit:/TMP/D/one.txt")
+        time.sleep(7)
+        m.type("lost", enter=False)
+        m.keys("ctrl-o")
+        time.sleep(2)
+        m.screenshot("dialogs-ask")
+        m.keys("ret")                                       # yes, open another
+        time.sleep(2)
+        m.keys("down", "down")
+        time.sleep(0.5)
+        m.screenshot("dialogs-open")
+        m.keys("ret")
+        time.sleep(2)
+        m.type("hey", enter=False)
+        m.keys("ctrl-s")
+        time.sleep(2)
+        leave_desktop(m)
+        want = m.run("cat /DOCK.CFG").strip()
+        check(m.run("cat /TMP/D/two.txt").strip() == "hey" + want, "two.txt was not opened and saved")
+        check(m.run("cat /TMP/D/one.txt").strip() == want, "one.txt changed")
+    finally:
+        m.stop()
+
+
+def test_region():
+    """Settings: the German keyboard and another time zone, kept for the next login."""
+    m, q, start = desktop("region", 4449, "settings:region")
+    try:
+        w, h, s = start()
+        m.expect(r"time zone IST \(330 min\), keyboard 0", 10, since=0)
+        x, y, ww, wh = window_rect(m, "System Settings")
+        time.sleep(3)
+        m.screenshot("region")
+        begin = len(m.text())
+        kb = m.expect(r"settings: German at (\d+),(\d+), first zone at (\d+),(\d+)", 10, since=0)
+        q.click(x + int(kb.group(1)), y + int(kb.group(2)), w, h)
+        m.expect(r"keyboard 2", 10, since=begin)
+        q.click(x + int(kb.group(3)), y + int(kb.group(4)), w, h)
+        m.expect(r"time zone \w+ \(-?\d+ min\), keyboard 2", 10, since=begin)
+        time.sleep(4)                                       # (saved a second later)
+        m.screenshot("region-german")
+        m.keys("meta_l-q")
+        m.expect(PROMPT, 20)
+        begin = len(m.text())
+        m.keys("e", "c", "h", "o", "spc", "y", "shift-7", "ret")   # the keys that are z and / in German
+        m.expect(r"echo z/", 10, since=begin)
+        m.keys("d", "a", "t", "e", "ret")
+        m.expect(r"date[\s\S]*HST", 10, since=begin)
+        begin = len(m.text())
+        for k in ["w", "i", "n", "d", "o", "w", "s", "e", "r", "v", "e", "r", "ret"]:
+            m.keys(k)
+        m.expect(r"time zone HST \(-600 min\), keyboard 2", 30, since=begin)   # (from DESKTOP.CFG)
+        time.sleep(1)
+        leave_desktop(m)
+    finally:
+        m.stop()
+
+
 def test_usbnet():
     """A USB network adapter (CDC-ECM: QEMU's usb-net) behind a hub, and no
     other network card: it is the card; DHCP and a ping over it."""
@@ -1102,7 +1322,7 @@ def test_logs():
 
 
 TESTS = [("boot", test_boot), ("files", test_files), ("fault", test_fault), ("panic", test_panic),
-         ("kernel", test_kernel), ("desktop", test_desktop), ("polish", test_polish), ("gui", test_gui), ("apps", test_apps), ("zoom", test_zoom), ("logs", test_logs), ("user", test_user), ("attack", test_attack), ("video", test_nvme_video), ("bundle", test_bundle), ("storage", test_storage), ("sleep", test_sleep), ("dynamic", test_dynamic), ("ports", test_ports), ("install", test_install), ("sata", test_sata), ("hub", test_hub), ("tablet", test_tablet), ("usbnet", test_usbnet), ("network", test_network),
+         ("kernel", test_kernel), ("desktop", test_desktop), ("polish", test_polish), ("gui", test_gui), ("apps", test_apps), ("zoom", test_zoom), ("logs", test_logs), ("user", test_user), ("attack", test_attack), ("video", test_nvme_video), ("bundle", test_bundle), ("storage", test_storage), ("sleep", test_sleep), ("dynamic", test_dynamic), ("ports", test_ports), ("install", test_install), ("sata", test_sata), ("hub", test_hub), ("tablet", test_tablet), ("windows", test_windows), ("fileops", test_fileops), ("dialogs", test_dialogs), ("region", test_region), ("usbnet", test_usbnet), ("network", test_network),
          ("bios", test_legacy_bios)]
 NEEDS_INTERNET = {"network"}
 # Tests of programs only the full toolchain builds (myos-ladybird: build.ps1).

@@ -9,7 +9,7 @@ below it understands `a ; b`, `a && b`, "quoted arguments", `$?` (the last exit 
 `$USER`, `$HOME`, `$PWD` and `history`. Ctrl+C clears the line being typed.
 
 The top row is a status bar: OS version, IP address, kernel heap in use, the disk the files
-are on, uptime, and the date and time (IST). It updates every second while the shell or the
+are on, uptime, and the date and time (in the zone of Settings > Time & Keyboard; India's until one is chosen). It updates every second while the shell or the
 editor waits for a key.
 
 At boot the screen shows the logo and one `[  OK  ]` / `[ WARN ]` / `[ FAIL ]` line per

@@ -21,6 +21,28 @@ move to the "Fixed" section below so you can see what changed and where.
    over and over) under 32-bit mmap randomisation. `setarch -R` (the Makefile's NOASLR)
    needs `docker run --security-opt seccomp=unconfined ...`.
 
+### A forked program can see its parent's writes, when a thread is writing
+
+`vmtest`'s "fork while a thread writes on another core" fails about once in ten
+runs under QEMU (two VMs at once: 10 of 103 runs before the desktop work of
+December 2026, 9 of 103 after it), so the system test `kernel` fails now and
+then. `vm_fork` makes the pages read-only and flushes the other cores' TLBs, but
+somewhere a write of the parent's thread still reaches the shared page. The
+cause is not found. Programs that fork with one thread are not affected.
+
+### Time & Keyboard: what it does not do
+
+Summer time has rows of its own in the list; it does not start by itself. The
+German and French keys that are dead keys elsewhere (^, `, ´) give their
+character at once. Letters outside ASCII work in the desktop's text fields and
+TextEdit, not in Terminal, the text console or file names on FAT32.
+
+### No system updates
+
+A new version is installed by writing the USB stick again. Updates from the
+network need a signing key, a place that serves them and a way back to the old
+version when the new one does not start.
+
 ## Fixed
 
 ### Three ways a program could get around or stop the kernel (fixed)

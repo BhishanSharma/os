@@ -23,6 +23,15 @@ and other files with `cat` in a Terminal. System test: `desktop`. Cuts: no
 resizing, no per-app menus, clients poll for events (no cross-process futex),
 and programs that read keys directly do not work in Terminal.
 
+Desktop basics (December 2026): every press and release reaches the window
+server (a queue in the kernel, so a slow frame loses no click); the right and
+middle buttons reach apps; windows resize by their edges; Alt+Tab switches,
+Windows+arrows fill a half, maximise and minimise; the view toolkit has menus,
+questions and Open/Save dialogs; Files copies, moves, renames, makes folders
+and has a Trash (`~/Trash`, Put Back); Settings has Time & Keyboard (zones; US,
+UK, German, French). System tests: `windows`, `fileops`, `dialogs`, `region`.
+Cuts: one file selected at a time, no dragging files, no system updates.
+
 Desktop polish (after stage 7): anti-aliased Inter and JetBrains Mono text
 pre-rendered into `UIFONT.BIN` (`scripts/gen-uifont.py`, fonts under SIL OFL
 in `third_party/fonts`), anti-aliased round corners, soft shadows, a

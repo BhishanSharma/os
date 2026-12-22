@@ -90,7 +90,13 @@ More: `scale = 2` for a big title; tables take `row_icon`, `row_header`
 (a sidebar); `v_show(v, 0)` hides a view (its space goes to the others);
 `v_clear(box)` empties a box to fill it again; `on_key` on any view gets the
 keys nothing inside it used (shortcuts); `v_update()` draws now, before
-something slow; `v_alert(icon, title, message)` shows a small message window. Every app in `apps/` is built this way: Paint, Terminal and
+something slow; `v_alert(icon, title, message)` shows a small message window.
+
+`on_menu` on any view is its right click: call `v_menu(items, n, x, y)` in it, which
+returns the `id` chosen. `v_ask`, `v_prompt`, `v_file_open` and `v_file_save` ask in
+place of the window's contents and return when answered (`v_sheet` does so with any
+tree of yours). `files.h` copies, moves and deletes whole folders and has the Trash.
+Every app in `apps/` is built this way: Paint, Terminal and
 Console show how a custom view does the drawing that no component can.
 
 Set `flex = 1` on a view to give it the space left in its box (several
@@ -124,7 +130,7 @@ static void draw(void) {
 int main(void) {
     S = ui_scale();
     if (ui_open(&win, "Clock", 420 * S, 280 * S) < 0) return 1;   // no desktop
-    ui_set_resizable(&win);                     // the green button may resize it
+    ui_set_resizable(&win);                     // the green button and the edges may resize it
     draw();
     for (;;) {
         struct ws_event e;
@@ -141,11 +147,11 @@ int main(void) {
 
 | type           | meaning                                   | fields                         |
 | -------------- | ----------------------------------------- | ------------------------------ |
-| `WS_EV_DOWN`   | mouse button pressed                      | `x`, `y` in the window         |
-| `WS_EV_UP`     | released                                  | `x`, `y`                       |
-| `WS_EV_MOVE`   | the pointer moved (while over the window) | `x`, `y`, `buttons`            |
+| `WS_EV_DOWN`   | mouse button pressed                      | `x`, `y` in the window, `key`: which (`MOUSE_BUTTON_LEFT`, `_RIGHT`, `_MIDDLE`) |
+| `WS_EV_UP`     | released                                  | `x`, `y`, `key`: which         |
+| `WS_EV_MOVE`   | the pointer moved (over the window, or anywhere while a button pressed in it is held; -1, -1: it left) | `x`, `y`, `buttons` |
 | `WS_EV_WHEEL`  | scrolled                                  | `key`: steps, + down / - up    |
-| `WS_EV_KEY`    | a key                                     | `key`: `'a'`, `'\n'`, `'\b'`, `27` (Esc), `KEYCODE_UP`/`DOWN`/`LEFT`/`RIGHT`, Ctrl+letter = 1-26 |
+| `WS_EV_KEY`    | a key                                     | `key`: `'a'`, `'\n'`, `'\b'`, `27` (Esc), `KEYCODE_UP`/`DOWN`/`LEFT`/`RIGHT`, Ctrl+letter = 1-26; `ui_key_text` gives the character of any key as UTF-8 |
 | `WS_EV_RESIZE` | the window has a new size                 | `x`, `y` = width, height (already in `win.c`) |
 | `WS_EV_CLOSE`  | the red button or Windows+W                  | -                              |
 | `WS_EV_PREFS`  | Dark / Increase Contrast changed          | - (redraw: `ui_color` is already current) |
