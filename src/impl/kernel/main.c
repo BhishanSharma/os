@@ -236,9 +236,9 @@ static void report_clock(void) {
         print_boot_status(BOOT_WARN, "Clock", "RTC holds an invalid time");
         return;
     }
-    rtc_add_minutes(&t, RTC_LOCAL_OFFSET_MIN);
+    rtc_add_minutes(&t, rtc_zone_minutes());
     print_boot_status(BOOT_OK, "Clock", "%u-%02u-%02u %02u:%02u %s (hardware clock in %s: `clock` to change)",
-                      t.year, t.month, t.day, t.hour, t.minute, RTC_LOCAL_TZ_NAME,
+                      t.year, t.month, t.day, t.hour, t.minute, rtc_zone_name(),
                       rtc_is_local() ? "local time, like Windows" : "UTC");
 }
 

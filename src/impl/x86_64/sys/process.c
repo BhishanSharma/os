@@ -986,11 +986,11 @@ static int64_t sys_time(uint64_t ptr, uint64_t utc) {
     if (!user_range_ok(ptr, sizeof(struct os_time), 1)) return SYSERR_FAULT;
     rtc_time_t t;
     if (rtc_read(&t) != 0) return SYSERR_IO;
-    if (!utc) rtc_add_minutes(&t, RTC_LOCAL_OFFSET_MIN);
+    if (!utc) rtc_add_minutes(&t, rtc_zone_minutes());
     struct os_time *out = (struct os_time *)ptr;
     out->year = t.year; out->month = t.month; out->day = t.day;
     out->hour = t.hour; out->minute = t.minute; out->second = t.second;
-    k_snprintf(out->zone, sizeof(out->zone), "%s", utc ? "UTC" : RTC_LOCAL_TZ_NAME);
+    k_snprintf(out->zone, sizeof(out->zone), "%s", utc ? "UTC" : rtc_zone_name());
     return 0;
 }
 
@@ -2074,6 +2074,14 @@ static int64_t sys_mouse(uint64_t ptr) {
         return 0;
     }
     mouse_set_owner(task_current()->pid);
+    int b, x, y, change = mouse_take_change(&b, &x, &y);      /* one press or release a call */
+    if (change) {
+        mouse_read(&m->col, &m->row, 0, &m->wheel);
+        m->buttons = b;
+        m->x = x;
+        m->y = y;
+        return 1;
+    }
     mouse_read(&m->col, &m->row, &m->buttons, &m->wheel);
     mouse_pixel(&m->x, &m->y);
     return 1;
@@ -2933,6 +2941,23 @@ static int64_t sys_system(uint64_t op, uint64_t a, uint64_t b) {
             if (!user_range_ok(a, sizeof(struct os_pointer), b ? 0 : 1)) return SYSERR_FAULT;
             if (b) mouse_set_settings((const struct os_pointer *)a);
             else mouse_get_settings((struct os_pointer *)a);
+            return 0;
+        }
+        case SYSTEM_REGION: {
+            if (!user_range_ok(a, sizeof(struct os_region), b ? 0 : 1)) return SYSERR_FAULT;
+            if (b) {
+                if (P()->sandbox.on) return SYSERR_PERM;
+                struct os_region r = *(const struct os_region *)a;
+                r.zone[sizeof(r.zone) - 1] = 0;
+                if (r.zone_min < -12 * 60 || r.zone_min > 14 * 60 || keyboard_set_layout(r.keyboard) != 0) return SYSERR_BADCALL;
+                rtc_set_zone(r.zone_min, r.zone);
+            } else {
+                struct os_region *r = (struct os_region *)a;
+                memset(r, 0, sizeof(*r));
+                r->zone_min = rtc_zone_minutes();
+                k_snprintf(r->zone, sizeof(r->zone), "%s", rtc_zone_name());
+                r->keyboard = keyboard_layout();
+            }
             return 0;
         }
         case SYSTEM_POWER:

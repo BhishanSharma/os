@@ -21,6 +21,8 @@
 #define KEYMOD_SHIFT    0x1000   /* or-ed onto the navigation keys above */
 #define KEYMOD_CTRL     0x2000
 #define KEYMOD_SUPER    0x4000   /* or-ed onto a letter: the Windows key held with it */
+#define KEYMOD_ALT      0x8000   /* or-ed onto Tab: Alt+Tab (with KEYMOD_SHIFT: backwards) */
+#define KEY_ALT_UP      0x10C    /* Alt let go after Alt+Tab */
 #define KEY_CTRL_Q  17
 #define KEY_CTRL_S  19
 #define KEY_CTRL_N  14
@@ -62,5 +64,10 @@ extern volatile int keyboard_ctrl_c;
 
 /* Keys pressed since boot (any key, as the scan codes arrive). */
 extern volatile uint32_t keyboard_presses;
+
+/* The layout of the keys (KEYBOARD_* in sys/syscall_nums.h). 0, or -1: no such layout. */
+#define KEYBOARD_LAYOUTS 4
+int keyboard_layout(void);
+int keyboard_set_layout(int layout);
 
 #endif

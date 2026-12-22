@@ -116,6 +116,11 @@ static int64_t sx, sy;
 static int seen;
 static int buttons_held;
 static int wheel_for_program;
+/* Button changes a program has not seen yet, each with where the pointer was:
+ * a click shorter than the time between two getmouse() calls is not lost. */
+static struct { uint8_t buttons; int x, y; } changes[32];
+static int changes_n;
+static int shown_buttons;             /* what the program was told last */
 static int owner_pid;
 
 /* VirtualBox: the host's pointer position instead of PS/2 movement. */
@@ -442,6 +447,12 @@ static void take_packets(void) {
             uint8_t old = (uint8_t)buttons_held;
             buttons_held = p.buttons;
             button_changes(old, p.buttons);
+            if (!console_owns_mouse()) {
+                if (changes_n == 32) changes_n = 0;            /* (nobody reads: only what is held now counts) */
+                changes[changes_n].buttons = p.buttons;
+                changes[changes_n].x = (int)(sx >> 8);
+                changes[changes_n++].y = (int)(sy >> 8);
+            }
         }
     }
     clamp_pointer();
@@ -518,12 +529,30 @@ void mouse_read(int *col, int *row, int *buttons, int *wheel) {
     int status_rows = (int)print_grid_rows() - (int)print_get_rows();
     *col = c;
     *row = r - status_rows;
-    *buttons = buttons_held;
+    if (buttons) *buttons = shown_buttons = buttons_held;
     *wheel = wheel_for_program;
     wheel_for_program = 0;
 }
 
+int mouse_take_change(int *buttons, int *x, int *y) {
+    int was_moving = moving, got = 0;
+    moving = 1;                                                /* (the 1 kHz hook adds changes: not now) */
+    while (changes_n && !got) {
+        int b = changes[0].buttons;
+        *x = changes[0].x;
+        *y = changes[0].y;
+        changes_n--;
+        for (int i = 0; i < changes_n; i++) changes[i] = changes[i + 1];
+        if (b == shown_buttons) continue;
+        *buttons = shown_buttons = b;
+        got = 1;
+    }
+    moving = was_moving;
+    return got;
+}
+
 void mouse_set_owner(int pid) {
+    if (pid != owner_pid) changes_n = 0;                       /* (clicks meant for the one before) */
     owner_pid = pid;
     if (pid) {
         selecting = 0;

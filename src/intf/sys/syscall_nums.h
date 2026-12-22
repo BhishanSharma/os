@@ -32,7 +32,8 @@
 #define SYS_KCOMMAND 22  /* kcommand(line): run a built-in kernel command -> 1, 0 if unknown (SYSERR_PERM in a sandbox) */
 #define SYS_CTRLC   23   /* ctrlc(mode): what Ctrl+C does to this program -> 0         */
 #define SYS_UNAME   24   /* uname(struct os_uname *)                     -> 0          */
-#define SYS_MOUSE   25   /* getmouse(struct os_mouse *): takes the mouse while in the foreground -> 1, 0 if no mouse */
+#define SYS_MOUSE   25   /* getmouse(struct os_mouse *): takes the mouse while in the foreground -> 1, 0 if no mouse.
+                          * Each press and release is one call's answer, in order: call until `buttons` stays the same */
 #define SYS_GFX     26   /* gfx(op, arg): pixels on the screen, op = GFX_* -> see below */
 
 /* TCP sockets (the 4th argument goes in r10). A socket belongs to the program
@@ -150,6 +151,20 @@ struct os_pollfd { int fd, events, got; };
                                   a = 0: 1 if a sign-in is on (your password is not empty), else 0 */
 #define SYSTEM_USERS       14  /* a = struct os_account *, b = max: the accounts (root only: the login screen) -> count */
 
+#define SYSTEM_REGION      15  /* a = struct os_region *, b = 1 set, 0 read -> 0 (SYSERR_PERM: set in a sandbox) */
+
+/* The time zone and the keyboard's layout (System Settings). On the desktop
+ * keys give characters up to 0xFF (Latin-1; 0x80 is the euro): ui_key_text. */
+#define KEYBOARD_US 0
+#define KEYBOARD_UK 1
+#define KEYBOARD_DE 2
+#define KEYBOARD_FR 3
+struct os_region {
+    int zone_min;          /* minutes east of UTC: 330 */
+    char zone[8];          /* "IST" */
+    int keyboard;          /* KEYBOARD_* */
+};
+
 /* The mouse and the touchpad (System Settings). Speeds 0..100, 50 = normal. */
 struct os_pointer {
     int mouse_speed, pad_speed;
@@ -260,6 +275,8 @@ struct os_wifi {
 #define KEYCODE_DELETE 0x109
 #define KEYCODE_INSERT 0x10A
 #define KEYCODE_SUPER  0x10B   /* the Windows key alone (the desktop: the Launcher) */
+#define KEYCODE_ALT_UP 0x10C   /* the desktop only: Alt let go after Alt+Tab (KEYMOD_ALT | '\t') */
+#define KEYMOD_ALT     0x8000
 #define KEYMOD_SHIFT   0x1000
 #define KEYMOD_CTRL    0x2000
 #define KEYMOD_SUPER   0x4000  /* + a letter: the Windows key held with it (the desktop's shortcuts) */

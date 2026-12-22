@@ -58,7 +58,7 @@ static int day_of_week(int y, int m, int d) {
 
 static int local_time(rtc_time_t *t) {
     if (rtc_read(t) != 0) return -1;
-    rtc_add_minutes(t, RTC_LOCAL_OFFSET_MIN);
+    rtc_add_minutes(t, rtc_zone_minutes());
     return 0;
 }
 
@@ -168,7 +168,7 @@ void statusbar_update(int force) {
     if (local_time(&t) == 0)
         k_snprintf(right, sizeof(right), "%s%s %02u %s  %02u:%02u:%02u %s ", battery,
                    day_names[day_of_week(t.year, t.month, t.day)], t.day, month_names[t.month - 1],
-                   t.hour, t.minute, t.second, RTC_LOCAL_TZ_NAME);
+                   t.hour, t.minute, t.second, rtc_zone_name());
     else
         k_snprintf(right, sizeof(right), "%sclock unavailable ", battery);
     print_status_line(left, right);
@@ -230,7 +230,7 @@ void sysinfo_print(void) {
     rtc_time_t t;
     if (local_time(&t) == 0)
         info_line("Time", "%s %02u %s %u, %02u:%02u %s", day_names[day_of_week(t.year, t.month, t.day)],
-                  t.day, month_names[t.month - 1], t.year, t.hour, t.minute, RTC_LOCAL_TZ_NAME);
+                  t.day, month_names[t.month - 1], t.year, t.hour, t.minute, rtc_zone_name());
 
     // Colour swatches, like neofetch.
     print_str("\n  ");

@@ -1284,9 +1284,10 @@ static void scan_ports(void) {
 
 /* ---- Reports --------------------------------------------------------------- */
 
+#define USAGES 0x65
 /* USB key codes (HID usage page 7) to PS/2 scan code set 1; 0x80 set =
  * extended (E0 prefix). 0 = not translated. */
-static const uint8_t usage_to_set1[0x53] = {
+static const uint8_t usage_to_set1[USAGES] = {
     0, 0, 0, 0,
     0x1E, 0x30, 0x2E, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17, 0x24, 0x25, 0x26,   /* a-l */
     0x32, 0x31, 0x18, 0x19, 0x10, 0x13, 0x1F, 0x14, 0x16, 0x2F, 0x11, 0x2D,   /* m-x */
@@ -1298,6 +1299,7 @@ static const uint8_t usage_to_set1[0x53] = {
     0, 0x46, 0,                                                               /* PrtSc ScrollLock Pause */
     0xD2, 0xC7, 0xC9, 0xD3, 0xCF, 0xD1,                                       /* Ins Home PgUp Del End PgDn */
     0xCD, 0xCB, 0xD0, 0xC8,                                                   /* Right Left Down Up */
+    [0x64] = 0x56,                                                            /* the key left of Z (not on US keyboards) */
 };
 
 /* Modifier bits of byte 0: LCtrl LShift LAlt LGUI RCtrl RShift RAlt RGUI. */
@@ -1322,12 +1324,12 @@ static void keyboard_report(hid_t *h, const uint8_t *r) {
         if (was != now) send_set1(modifier_set1[b], !now);
     }
     for (int i = 2; i < 8; i++)                             /* released */
-        if (old[i] >= 4 && old[i] < 0x53 && !report_has(r, old[i]) && usage_to_set1[old[i]]) {
+        if (old[i] >= 4 && old[i] < USAGES && !report_has(r, old[i]) && usage_to_set1[old[i]]) {
             send_set1(usage_to_set1[old[i]], 1);
             if (repeat_code == old[i]) repeat_code = 0;
         }
     for (int i = 2; i < 8; i++)                             /* pressed */
-        if (r[i] >= 4 && r[i] < 0x53 && !report_has(old, r[i]) && usage_to_set1[r[i]]) {
+        if (r[i] >= 4 && r[i] < USAGES && !report_has(old, r[i]) && usage_to_set1[r[i]]) {
             send_set1(usage_to_set1[r[i]], 0);
             repeat_code = r[i];
             repeat_tick = get_tick() + TIMER_FREQ / 2;      /* repeat after 500 ms */

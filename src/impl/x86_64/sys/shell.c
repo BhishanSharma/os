@@ -553,9 +553,11 @@ static int kernel_command(const char *line, int run_programs) {
             print_str("Usage: clock [local|utc]\n");
             return 1;
         }
-        kprintf("The hardware clock holds %s.\n", rtc_is_local()
-                ? "local time (" RTC_LOCAL_TZ_NAME "), as Windows keeps it. `clock utc` if the time is wrong"
-                : "UTC, as Linux and VMs keep it. `clock local` if the time is wrong");
+        if (rtc_is_local())
+            kprintf("The hardware clock holds local time (%s), as Windows keeps it. `clock utc` if the time is wrong.\n",
+                    rtc_zone_name());
+        else
+            print_str("The hardware clock holds UTC, as Linux and VMs keep it. `clock local` if the time is wrong.\n");
     }
     else if (strcmp(line, "shutdown") == 0 || strcmp(line, "poweroff") == 0)
     {

@@ -26,9 +26,11 @@ int rtc_read(rtc_time_t *out);
 int rtc_is_local(void);
 void rtc_set_local(int local);
 
-/* Local time zone used for display. The RTC itself stays in UTC (TLS needs it). */
-#define RTC_LOCAL_OFFSET_MIN 330   /* UTC+05:30 */
-#define RTC_LOCAL_TZ_NAME    "IST"
+/* The local time zone (System Settings, SYSTEM_REGION): India's until one is
+ * chosen. A hardware clock that holds local time is taken to be in it. */
+int rtc_zone_minutes(void);            /* east of UTC: 330 = UTC+05:30 */
+const char *rtc_zone_name(void);       /* "IST" */
+void rtc_set_zone(int minutes, const char *name);
 
 /* Shift a time by a number of minutes (may be negative), rolling over days,
  * months and years. */

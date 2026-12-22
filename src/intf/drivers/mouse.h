@@ -54,6 +54,9 @@ void mouse_request_paste(void);
  * console while that pid is in the foreground; 0 gives it back. */
 void mouse_read(int *col, int *row, int *buttons, int *wheel);
 void mouse_set_owner(int pid);
+/* The oldest button change the program has not seen, and where the pointer
+ * was then: 1, or 0 if there is none (mouse_read says what is held now). */
+int mouse_take_change(int *buttons, int *x, int *y);
 /* The pointer on the screen, in pixels. */
 void mouse_pixel(int *x, int *y);
 int mouse_owner(void);

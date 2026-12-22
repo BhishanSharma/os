@@ -1,5 +1,8 @@
 // os2.c - the system calls of stages 1-6: memory, programs, threads, ports,
 // descriptors, signals, the device tree, login
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <os.h>
 
 static inline long os_syscall5(long n, long a, long b, long c, long d, long e) {
@@ -150,6 +153,27 @@ int setup_accounts(const char *name, const char *password) {
 }
 void setup_text(void)                           { os_syscall(SYS_SYSTEM, SYSTEM_SETUP_TEXT, 0, 0); }
 int cpu_count(void)                             { return (int)os_syscall(SYS_SYSTEM, SYSTEM_CPUS, 0, 0); }
+int region(struct os_region *r, int set) { return (int)os_syscall(SYS_SYSTEM, SYSTEM_REGION, (long)r, set); }
+void region_of(const char *home, struct os_region *r) {
+    static char text[2048];
+    char path[96];
+    region(r, 0);
+    r->keyboard = KEYBOARD_US;                         /* (never the last user's: passwords are typed with it) */
+    snprintf(path, sizeof(path), "%s%sDESKTOP.CFG", home, home[0] && home[strlen(home) - 1] == '/' ? "" : "/");
+    int fd = open(path, OPEN_READ);
+    if (fd < 0) return;
+    long n = read(fd, text, sizeof(text) - 1);
+    close(fd);
+    text[n > 0 ? n : 0] = 0;
+    for (char *line = text; line && *line;) {
+        char *next = strchr(line, '\n');
+        if (next) *next++ = 0;
+        if (!strncmp(line, "zone_min=", 9)) r->zone_min = atoi(line + 9);
+        else if (!strncmp(line, "zone=", 5) && line[5]) snprintf(r->zone, sizeof(r->zone), "%s", line + 5);
+        else if (!strncmp(line, "keyboard=", 9)) r->keyboard = atoi(line + 9);
+        line = next;
+    }
+}
 int pointer_settings(struct os_pointer *p, int set) { return (int)os_syscall(SYS_SYSTEM, SYSTEM_POINTER, (long)p, set); }
 int syslog_read(unsigned long *from, char *buf, int max) {
     struct os_log l = { *from, buf, max };

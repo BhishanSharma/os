@@ -260,7 +260,7 @@ static void stamp(fat32_dir_entry_t *e, int created) {
     rtc_time_t t;
     uint16_t date = 0, time = 0;
     if (rtc_read(&t) == 0) {
-        rtc_add_minutes(&t, RTC_LOCAL_OFFSET_MIN);
+        rtc_add_minutes(&t, rtc_zone_minutes());
         if (t.year >= 1980) {
             date = (uint16_t)((t.year - 1980) << 9 | t.month << 5 | t.day);
             time = (uint16_t)(t.hour << 11 | t.minute << 5 | t.second / 2);

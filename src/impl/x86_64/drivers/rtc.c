@@ -16,6 +16,17 @@
 #define RTC_STATUS_A 0x0A
 #define RTC_STATUS_B 0x0B
 
+static int zone_min = 330;
+static char zone_name[8] = "IST";
+int rtc_zone_minutes(void) { return zone_min; }
+const char *rtc_zone_name(void) { return zone_name; }
+void rtc_set_zone(int minutes, const char *name) {
+    zone_min = minutes;
+    int i = 0;
+    for (; name[i] && i < (int)sizeof(zone_name) - 1; i++) zone_name[i] = name[i];
+    zone_name[i] = 0;
+}
+
 static uint8_t cmos_read(uint8_t reg) {
     outb(CMOS_ADDR, reg);
     return inb(CMOS_DATA);
@@ -132,6 +143,6 @@ int rtc_read(rtc_time_t *out) {
     if (out->month < 1 || out->month > 12 || out->day < 1 || out->day > 31 ||
         out->hour > 23 || out->minute > 59 || out->second > 59)
         return -1;
-    if (rtc_is_local()) rtc_add_minutes(out, -RTC_LOCAL_OFFSET_MIN);
+    if (rtc_is_local()) rtc_add_minutes(out, -zone_min);
     return 0;
 }

@@ -29,8 +29,8 @@ static int history_count = 0;
 static int history_index = -1;
 static int history_current = 0;
 
-// Normal characters (unshifted)
-unsigned char kbdus[128] = {
+// Normal characters (unshifted), US layout
+static const unsigned char us_normal[128] = {
     0,  27, '1','2','3','4','5','6','7','8','9','0','-','=', '\b',
     '\t', 'q','w','e','r','t','y','u','i','o','p','[',']','\n', 0,
     'a','s','d','f','g','h','j','k','l',';','\'','`',  0,'\\','z',
@@ -38,12 +38,57 @@ unsigned char kbdus[128] = {
 };
 
 // Shifted characters
-unsigned char kbdus_shift[128] = {
+static const unsigned char us_shift[128] = {
     0,  27, '!','@','#','$','%','^','&','*','(',')','_','+', '\b',
     '\t', 'Q','W','E','R','T','Y','U','I','O','P','{','}','\n', 0,
     'A','S','D','F','G','H','J','K','L',':','"','~',  0,'|','Z',
     'X','C','V','B','N','M','<','>','?', 0, '*', 0, ' ',
 };
+
+/* The other layouts (SYSTEM_REGION, System Settings): the keys that differ
+ * from US. Characters are Latin-1 (0xE9 = e acute), 0x80 is the euro sign;
+ * keys that would be dead keys give their character at once. */
+typedef struct { unsigned char code, normal, shift, altgr; } keydiff_t;
+
+static const keydiff_t uk_keys[] = {
+    { 0x03, '2', '"', 0 }, { 0x04, '3', 0xA3, 0 }, { 0x05, '4', '$', 0x80 }, { 0x28, '\'', '@', 0 },
+    { 0x29, '`', 0xAC, 0xA6 }, { 0x2B, '#', '~', 0 }, { 0x56, '\\', '|', 0 }, { 0 },
+};
+static const keydiff_t de_keys[] = {
+    { 0x03, '2', '"', 0xB2 }, { 0x04, '3', 0xA7, 0xB3 }, { 0x07, '6', '&', 0 }, { 0x08, '7', '/', '{' },
+    { 0x09, '8', '(', '[' }, { 0x0A, '9', ')', ']' }, { 0x0B, '0', '=', '}' }, { 0x0C, 0xDF, '?', '\\' },
+    { 0x0D, 0xB4, '`', 0 }, { 0x10, 'q', 'Q', '@' }, { 0x12, 'e', 'E', 0x80 }, { 0x15, 'z', 'Z', 0 },
+    { 0x2C, 'y', 'Y', 0 }, { 0x1A, 0xFC, 0xDC, 0 }, { 0x1B, '+', '*', '~' }, { 0x27, 0xF6, 0xD6, 0 },
+    { 0x28, 0xE4, 0xC4, 0 }, { 0x29, '^', 0xB0, 0 }, { 0x2B, '#', '\'', 0 }, { 0x32, 'm', 'M', 0xB5 },
+    { 0x33, ',', ';', 0 }, { 0x34, '.', ':', 0 }, { 0x35, '-', '_', 0 }, { 0x56, '<', '>', '|' }, { 0 },
+};
+static const keydiff_t fr_keys[] = {
+    { 0x02, '&', '1', 0 }, { 0x03, 0xE9, '2', '~' }, { 0x04, '"', '3', '#' }, { 0x05, '\'', '4', '{' },
+    { 0x06, '(', '5', '[' }, { 0x07, '-', '6', '|' }, { 0x08, 0xE8, '7', '`' }, { 0x09, '_', '8', '\\' },
+    { 0x0A, 0xE7, '9', '^' }, { 0x0B, 0xE0, '0', '@' }, { 0x0C, ')', 0xB0, ']' }, { 0x0D, '=', '+', '}' },
+    { 0x10, 'a', 'A', 0 }, { 0x11, 'z', 'Z', 0 }, { 0x12, 'e', 'E', 0x80 }, { 0x1A, '^', 0xA8, 0 },
+    { 0x1B, '$', 0xA3, 0xA4 }, { 0x1E, 'q', 'Q', 0 }, { 0x27, 'm', 'M', 0 }, { 0x28, 0xF9, '%', 0 },
+    { 0x29, 0xB2, 0, 0 }, { 0x2B, '*', 0xB5, 0 }, { 0x2C, 'w', 'W', 0 }, { 0x32, ',', '?', 0 },
+    { 0x33, ';', '.', 0 }, { 0x34, ':', '/', 0 }, { 0x35, '!', 0xA7, 0 }, { 0x56, '<', '>', 0 }, { 0 },
+};
+static const keydiff_t *const layouts[KEYBOARD_LAYOUTS] = { 0, uk_keys, de_keys, fr_keys };
+static int layout_now;
+
+/* What a key gives in the layout in force: how = 0, 1 (Shift), 2 (AltGr). */
+static unsigned char key_char(uint8_t code, int how) {
+    for (const keydiff_t *k = layouts[layout_now]; k && k->code; k++)
+        if (k->code == code) return how == 2 ? k->altgr : how ? k->shift : k->normal;
+    return how == 2 ? 0 : how ? us_shift[code] : us_normal[code];
+}
+
+int keyboard_layout(void) { return layout_now; }
+int keyboard_set_layout(int layout) {
+    if (layout < 0 || layout >= KEYBOARD_LAYOUTS) return -1;
+    layout_now = layout;
+    return 0;
+}
+
+static int alt_pressed, altgr_pressed, alt_tabbed;
 
 void keyboard_handler() {
     // The controller also carries the mouse: a byte from it is not a key.
@@ -80,6 +125,16 @@ void keyboard_scancode(uint8_t scancode) {
             return;
         }
 
+        if (scancode == 0x38) {                                 /* Alt: Alt+Tab has chosen its window */
+            if (was_extended) altgr_pressed = 0;
+            else alt_pressed = 0;
+            if (!was_extended && alt_tabbed && buffer_index < (int)(sizeof(key_buffer) / sizeof(key_buffer[0])) - 2) {
+                key_buffer[buffer_index++] = KEY_ALT_UP;
+                key_buffer[buffer_index] = 0;
+            }
+            if (!was_extended) alt_tabbed = 0;
+            return;
+        }
         // Track modifier key releases
         if (scancode == 0x1D) ctrl_pressed = 0;   // Left or right Ctrl
         if (scancode == 0x2A || scancode == 0x36) shift_pressed = 0;  // Shift
@@ -100,10 +155,21 @@ void keyboard_scancode(uint8_t scancode) {
             extended_scancode = 0;
             return;
         }
-        if (super_pressed) super_used = 1;
+        if (super_pressed) {
+            super_used = 1;
+            if (print_graphics_mode() >= 2 && (scancode == 0x48 || scancode == 0x50 || scancode == 0x4B || scancode == 0x4D)) {
+                key_buffer[buffer_index++] = KEYMOD_SUPER |     /* Windows key + an arrow: the desktop's */
+                    (scancode == 0x48 ? KEY_UP_ARROW : scancode == 0x50 ? KEY_DOWN_ARROW :
+                     scancode == 0x4B ? KEY_LEFT_ARROW : KEY_RIGHT_ARROW);
+                key_buffer[buffer_index] = 0;
+                extended_scancode = 0;
+                return;
+            }
+        }
         // Arrow keys
         switch (scancode) {
             case 0x1D: ctrl_pressed = 1; break;   // Right Ctrl (E0 1D)
+            case 0x38: altgr_pressed = 1; break;  // AltGr (E0 38)
             case 0x48:
                 if (shift_pressed)
                     key_buffer[buffer_index++] = SHIFT_UP_COMBO;
@@ -140,13 +206,23 @@ void keyboard_scancode(uint8_t scancode) {
             shift_pressed = 1;
             return;
         }
+        if (scancode == 0x38) {  // Alt
+            alt_pressed = 1;
+            return;
+        }
+        if (alt_pressed && scancode == 0x0F && print_graphics_mode() >= 2) {   // Alt+Tab: the desktop's
+            alt_tabbed = 1;
+            key_buffer[buffer_index++] = KEYMOD_ALT | '\t' | (shift_pressed ? KEYMOD_SHIFT : 0);
+            key_buffer[buffer_index] = 0;
+            return;
+        }
         if (scancode == 0x3A) {  // Caps Lock
             caps_lock = !caps_lock;
             return;
         }
         
         if (super_pressed) {                                /* Windows key + a letter: the desktop's */
-            char c = kbdus[scancode];
+            unsigned char c = key_char(scancode, 0);
             super_used = 1;
             if (c >= 'a' && c <= 'z') key_buffer[buffer_index++] = KEYMOD_SUPER | c;
             key_buffer[buffer_index] = '\0';
@@ -154,13 +230,10 @@ void keyboard_scancode(uint8_t scancode) {
         }
         // Handle Ctrl combinations
         if (ctrl_pressed) {
-            switch (scancode) {
-                case 0x10: key_buffer[buffer_index++] = KEY_CTRL_Q; break;  // Q
-                case 0x1F: key_buffer[buffer_index++] = KEY_CTRL_S; break;  // S
-                case 0x31: key_buffer[buffer_index++] = KEY_CTRL_N; break;  // N
-                case 0x20: key_buffer[buffer_index++] = KEY_CTRL_D; break;  // D
-                case 0x12: key_buffer[buffer_index++] = KEY_CTRL_E; break;  // E
-                case 0x2E:                                                   // C
+            unsigned char c = key_char(scancode, 0);
+            if (c < 'a' || c > 'z') return;
+            switch (c) {
+                case 'c':
                     if (mouse_selection_active()) {                          // copy the selection
                         mouse_request_copy();
                         return;
@@ -168,32 +241,25 @@ void keyboard_scancode(uint8_t scancode) {
                     key_buffer[buffer_index++] = KEY_CTRL_C;
                     keyboard_ctrl_c = 1;
                     break;
-                case 0x2F:                                                   // V: paste
+                case 'v':                                                    // paste
                     if (print_graphics_mode() >= 2) {                        // the desktop: the app's
                         key_buffer[buffer_index++] = 22;
                         break;
                     }
                     mouse_request_paste();                                   // the console's clipboard
                     return;
-                default: {                                                   // any other letter: its
-                    char c = kbdus[scancode];                                // control code (Ctrl+A = 1,
-                    if (c < 'a' || c > 'z') return;                          // Ctrl+Z = 26), for the apps'
-                    key_buffer[buffer_index++] = (char)(c - 'a' + 1);        // shortcuts
+                default:                                                     // any other letter: its control
+                    key_buffer[buffer_index++] = c - 'a' + 1;                // code (Ctrl+A = 1, Ctrl+Z = 26)
                     break;
-                }
             }
         } else {
             // Normal key - apply shift or caps lock
-            char c;
-            if (shift_pressed) {
-                c = kbdus_shift[scancode];
-            } else {
-                c = kbdus[scancode];
-                // Apply caps lock to letters only
-                if (caps_lock && c >= 'a' && c <= 'z') {
-                    c = c - 32;  // Convert to uppercase
-                }
-            }
+            unsigned char c = key_char(scancode, altgr_pressed ? 2 : shift_pressed ? 1 : 0);
+            if (altgr_pressed && !c) c = key_char(scancode, shift_pressed);
+            // Apply caps lock to letters only
+            if (caps_lock && !shift_pressed && ((c >= 'a' && c <= 'z') || (c >= 0xE0 && c <= 0xFE && c != 0xF7)))
+                c = (unsigned char)(c - 32);  // Convert to uppercase
+            if (c >= 0x80 && print_graphics_mode() < 2) c = 0;   // the text console is ASCII
             if (c) key_buffer[buffer_index++] = c;
         }
     }
