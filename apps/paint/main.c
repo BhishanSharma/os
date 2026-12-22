@@ -16,7 +16,8 @@ static const unsigned colors[] = { 0x1E1E1E, 0x8A8A8E, 0xFF3B30, 0xFF9500, 0xFFC
 
 static ui_window win;
 static int S, color = 8, brush = 1, eraser, down, lx, ly;
-static char path[128] = "drawing.bmp";
+static char path[256] = "drawing.bmp";
+static int named;                                      /* the file was given or chosen: Save does not ask again */
 static view_t *palette, *brushes, *eraser_btn, *status, *canvas;
 static ui_canvas pic;                                  /* the picture */
 
@@ -111,9 +112,14 @@ static void save(view_t *btn) {
     long n = fd >= 0 ? write(fd, bmp, size) : fd;
     if (fd >= 0) close(fd);
     munmap(bmp);
-    char s[160];
+    char s[300];
     snprintf(s, sizeof(s), n == (long)size ? "Saved %s" : "Cannot save %s", path);
     say(s);
+}
+
+static void save_clicked(view_t *b) {                  /* the first time: where, and what name */
+    if (!named && !(named = v_file_save("Save the drawing (BMP)", path, sizeof(path)))) return;
+    save(b);
 }
 
 /* ---- The canvas ---------------------------------------------------------------- */
@@ -163,13 +169,16 @@ static int canvas_event(view_t *v, const struct ws_event *e) {
 static int window_key(view_t *v, int k) {
     (void)v;
     if (k != 19) return 0;                            /* Ctrl+S */
-    save(0);
+    save_clicked(0);
     return 1;
 }
 
 int main(int argc, char **argv) {
     S = ui_scale();
-    if (argc > 1) snprintf(path, sizeof(path), "%s", argv[1]);
+    if (argc > 1) {
+        snprintf(path, sizeof(path), "%s", argv[1]);
+        named = 1;
+    }
     if (ui_open(&win, "Paint", 760 * S, 520 * S) < 0) {
         printf("paint: the desktop is not running (log in to the desktop, or type desktop)\n");
         return 1;
@@ -192,7 +201,7 @@ int main(int argc, char **argv) {
     brushes->want_h = 28;
     eraser_btn = v_button(bar, "Eraser", toggle_eraser);
     v_button(bar, "Clear", clear);
-    v_button(bar, "Save", save);
+    v_button(bar, "Save", save_clicked);
     status = v_label(bar, "");
     status->color = UI_C_SECONDARY;
     status->flex = 1;

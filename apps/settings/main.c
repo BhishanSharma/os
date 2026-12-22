@@ -15,13 +15,13 @@
 #include <os.h>
 #include <view.h>
 
-enum { P_WIFI, P_SOUND, P_BATTERY, P_APPEARANCE, P_WALLPAPER, P_DOCK, P_POINTER, P_SIGNIN, P_DISPLAY, P_ABOUT, PANES };
+enum { P_WIFI, P_SOUND, P_BATTERY, P_APPEARANCE, P_WALLPAPER, P_DOCK, P_POINTER, P_SIGNIN, P_REGION, P_DISPLAY, P_ABOUT, PANES };
 static const char *pane_names[PANES] = { "Wi-Fi", "Sound", "Battery", "Appearance", "Wallpaper",
-                                          "Dock & Menu Bar", "Mouse & Trackpad", "Sign-in", "Display", "About" };
+                                          "Dock & Menu Bar", "Mouse & Trackpad", "Sign-in", "Time & Keyboard", "Display", "About" };
 static const char *pane_keys[PANES] = { "wifi", "sound", "battery", "appearance", "wallpaper", "dock", "mouse",
-                                        "signin", "display", "about" };
+                                        "signin", "region", "display", "about" };
 static const char *pane_icons[PANES] = { "wifi", "sound", "battery", "paint", "picture", "gear", "mouse",
-                                         "user", "computer", "info" };
+                                         "user", "calendar", "computer", "info" };
 
 static int S, pane;
 static view_t *sidebar, *title, *panes[PANES];
@@ -656,6 +656,90 @@ static void build_display(view_t *p) {
     v_label(p, "The native mode comes from the screen's EDID.")->color = UI_C_SECONDARY;
 }
 
+/* ---- Time zone and keyboard ---------------------------------------------------
+ * Fixed offsets: summer time is a row of its own, not a rule. */
+
+typedef struct { const char *place, *code; int min; } zone_t;
+static const zone_t zones[] = {
+    { "Hawaii", "HST", -600 }, { "Alaska", "AKST", -540 }, { "Alaska, summer time", "AKDT", -480 },
+    { "US and Canada, Pacific", "PST", -480 }, { "US and Canada, Pacific, summer time", "PDT", -420 },
+    { "US and Canada, Mountain", "MST", -420 }, { "US and Canada, Mountain, summer time", "MDT", -360 },
+    { "US and Canada, Central", "CST", -360 }, { "US and Canada, Central, summer time", "CDT", -300 },
+    { "US and Canada, Eastern", "EST", -300 }, { "US and Canada, Eastern, summer time", "EDT", -240 },
+    { "Brazil, Argentina", "BRT", -180 }, { "Coordinated Universal Time", "UTC", 0 },
+    { "UK, Portugal", "GMT", 0 }, { "UK, summer time", "BST", 60 }, { "West Africa", "WAT", 60 },
+    { "Central Europe", "CET", 60 }, { "Central Europe, summer time", "CEST", 120 },
+    { "Eastern Europe, Egypt", "EET", 120 }, { "Eastern Europe, summer time", "EEST", 180 },
+    { "South Africa", "SAST", 120 }, { "Moscow, Turkey, Arabia, East Africa", "MSK", 180 }, { "Iran", "IRST", 210 },
+    { "United Arab Emirates", "GST", 240 }, { "Afghanistan", "AFT", 270 }, { "Pakistan", "PKT", 300 },
+    { "India, Sri Lanka", "IST", 330 }, { "Nepal", "NPT", 345 }, { "Bangladesh", "BDT", 360 },
+    { "Myanmar", "MMT", 390 }, { "Thailand, Vietnam, West Indonesia", "ICT", 420 }, { "China, Singapore, Philippines", "CST", 480 },
+    { "Japan, Korea", "JST", 540 }, { "Australia, Central", "ACST", 570 }, { "Australia, East", "AEST", 600 },
+    { "Australia, East, summer time", "AEDT", 660 }, { "New Zealand", "NZST", 720 }, { "New Zealand, summer time", "NZDT", 780 },
+};
+#define N_ZONES ((int)(sizeof(zones) / sizeof(zones[0])))
+static const char *const kb_names[] = { "US", "UK", "German", "French" };   /* KEYBOARD_* */
+static view_t *zone_table, *zone_now, *kb_btn[4];
+
+static void region_refresh(void) {
+    struct os_time t;
+    char line[96];
+    int at = -1;
+    for (int i = 0; i < N_ZONES; i++)
+        if (zones[i].min == cfg->region.zone_min && !strcmp(zones[i].code, cfg->region.zone)) at = i;
+    if (gettime(&t) == 0) {
+        snprintf(line, sizeof(line), "Now: %d-%02d-%02d %02d:%02d %s", t.year, t.month, t.day, t.hour, t.minute, t.zone);
+        v_set_text(zone_now, line);
+    }
+    v_table_select(zone_table, at);
+    for (int i = 0; i < 4; i++) v_set_flags(kb_btn[i], cfg->region.keyboard == i ? V_TOGGLED : 0);
+}
+
+static void zone_cell(view_t *v, int row, int col, char *out, int max) {
+    (void)v;
+    int m = zones[row].min, a = m < 0 ? -m : m;
+    if (col == 0) snprintf(out, (size_t)max, "%s", zones[row].place);
+    else if (col == 1) snprintf(out, (size_t)max, "%s", zones[row].code);
+    else snprintf(out, (size_t)max, "UTC%c%d:%02d", m < 0 ? '-' : '+', a / 60, a % 60);
+}
+
+static void zone_picked(view_t *v, int row) {
+    (void)v;
+    if (row < 0) return;
+    cfg->region.zone_min = zones[row].min;
+    snprintf(cfg->region.zone, sizeof(cfg->region.zone), "%s", zones[row].code);
+    changed();
+}
+
+static void kb_picked(view_t *b) {
+    cfg->region.keyboard = (int)(long)b->data;
+    changed();
+    region_refresh();
+}
+
+static void build_region(view_t *p) {
+    heading(p, "Keyboard");
+    view_t *row = v_box(p, V_ROW);
+    row->pad = 0;
+    for (int i = 0; i < 4; i++) {
+        kb_btn[i] = v_button(row, kb_names[i], kb_picked);
+        kb_btn[i]->data = (void *)(long)i;
+        kb_btn[i]->want_w = 76;
+    }
+    view_t *try_it = v_field(row, "", 0);
+    try_it->flex = 1;
+    snprintf(try_it->hint, sizeof(try_it->hint), "Try it here");
+    heading(p, "Time zone");
+    zone_now = v_label(p, "");
+    zone_now->color = UI_C_SECONDARY;
+    static const int widths[] = { 270, 60, 90 };
+    zone_table = v_table(p, 3, 0, widths, zone_cell);
+    zone_table->on_select = zone_picked;
+    v_table_rows(zone_table, N_ZONES);
+    v_text(p, "Summer time does not start by itself: choose its row.")->color = UI_C_SECONDARY;
+    region_refresh();
+}
+
 static void build_about(view_t *p) {
     struct os_uname u;
     struct os_meminfo m;
@@ -715,6 +799,7 @@ static void tick(void) {                               /* now and then: the netw
     refresh_wifi();
     show_wifi();
     show_battery();
+    region_refresh();
 }
 
 int main(int argc, char **argv) {
@@ -762,6 +847,7 @@ int main(int argc, char **argv) {
     build_dock(panes[P_DOCK]);
     build_pointer(panes[P_POINTER]);
     build_signin(panes[P_SIGNIN]);
+    build_region(panes[P_REGION]);
     build_display(panes[P_DISPLAY]);
     build_about(panes[P_ABOUT]);
 
@@ -773,5 +859,10 @@ int main(int argc, char **argv) {
     show_battery();
     show_desktop();
     choose(pane);
+    if (pane == P_REGION) {
+        v_layout(&win, root);
+        printf("settings: German at %d,%d, first zone at %d,%d\n", kb_btn[2]->x + kb_btn[2]->w / 2,
+               kb_btn[2]->y + kb_btn[2]->h / 2, zone_table->x + 60 * S, zone_table->y + 12 * S);   /* (for the tests) */
+    }
     return v_run(&win, root, 2000, tick);
 }

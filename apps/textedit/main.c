@@ -4,9 +4,9 @@
 // Ctrl+Left/Right go a word, Ctrl+Home/End to the start or the end), Delete
 // deletes forward; clicking places the cursor and dragging selects. Ctrl+A
 // selects everything; Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste (the
-// clipboard every program shares); Ctrl+Z undoes and Ctrl+Y redoes; Ctrl+F
-// goes to the Find field and Ctrl+G finds the next match; Ctrl+S saves. The
-// name field opens another file.
+// clipboard every program shares; the right button has them too); Ctrl+Z undoes and Ctrl+Y redoes; Ctrl+F
+// goes to the Find field and Ctrl+G finds the next match; Ctrl+S saves, Ctrl+O
+// opens another file and Save As chooses a new name and place.
 //
 // Built from views (view.h): a toolbar (the file's name, Open, Save, Find),
 // the text (a custom view: it draws the characters and takes the keys) and a
@@ -23,6 +23,7 @@
 #define KEY_COPY 3
 #define KEY_FIND 6                                     /* Ctrl+F */
 #define KEY_FIND_NEXT 7                                /* Ctrl+G */
+#define KEY_OPEN 15                                    /* Ctrl+O */
 #define KEY_SAVE 19                                    /* Ctrl+S */
 #define KEY_PASTE 22
 #define KEY_CUT 24
@@ -34,6 +35,8 @@ static char text[MAX_TEXT];
 static int len, cur, anchor = -1, first_line, changed, dragging;
 static view_t *name, *save_btn, *editor, *info, *find;
 static char status[96];
+static char opened[128];                               /* the file in the editor (the name field may say another) */
+static int cut_off;                                    /* the file is longer than MAX_TEXT: saving would lose the rest */
 
 /* Undo: whole copies of the text before each change (typing in a row is one). */
 typedef struct { char *text; int len, cur; } snap_t;
@@ -110,6 +113,8 @@ static void restore(snap_t *from, int *nfrom, snap_t *to, int *nto) {
 }
 
 static void load(void) {
+    cut_off = 0;
+    snprintf(opened, sizeof(opened), "%s", name->text);
     len = cur = first_line = 0;
     anchor = -1;
     free_snaps(undo_stack, &n_undo);
@@ -121,11 +126,14 @@ static void load(void) {
         long n = read(fd, text, MAX_TEXT - 1);
         close(fd);
         len = n > 0 ? (int)n : 0;
+        struct os_stat st;
+        cut_off = stat(name->text, &st) == 0 && st.size > MAX_TEXT - 1;
         int k = 0;                                     /* drop the carriage returns */
         for (int i = 0; i < len; i++)
             if (text[i] != '\r') text[k++] = text[i];
         len = k;
-        snprintf(status, sizeof(status), "%d bytes", len);
+        if (cut_off) snprintf(status, sizeof(status), "Too long: only the first 64 KB are here; Save As makes a new file");
+        else snprintf(status, sizeof(status), "%d bytes", len);
     }
     changed = 0;
     v_dirty(editor);
@@ -133,21 +141,47 @@ static void load(void) {
 }
 
 static void save(void) {
+    if (cut_off) {
+        snprintf(status, sizeof(status), "Not saved: the rest of this long file would be lost (use Save As)");
+        show_status();
+        return;
+    }
     int fd = open(name->text, OPEN_WRITE);
     if (fd < 0) {
         snprintf(status, sizeof(status), "Cannot save: %s", os_strerror(fd));
     } else {
         long n = write(fd, text, (size_t)len);
         close(fd);
-        snprintf(status, sizeof(status), n == len ? "Saved %d bytes" : "Save failed", len);
-        changed = 0;
+        if (n == len) snprintf(status, sizeof(status), "Saved %d bytes", len);
+        else snprintf(status, sizeof(status), "NOT saved: %s", n < 0 ? os_strerror((int)n) : "the disk is full");
+        changed = n != len;
+        if (!changed) snprintf(opened, sizeof(opened), "%s", name->text);
     }
     show_status();
 }
 
-static void open_clicked(view_t *b) {
+static void open_other(void) {
+    char path[sizeof(name->text)];
+    if (changed && !v_ask("Open another file?", "The changes to this one are not saved and would be lost.", "Open", "Cancel")) return;
+    snprintf(path, sizeof(path), "%s", opened);
+    if (v_file_open("Open", path, sizeof(path), 0)) {
+        v_set_text(name, path);
+        load();
+    }
+    v_focus(editor);
+}
+static void open_clicked(view_t *b) { (void)b; open_other(); }
+
+static void save_as(view_t *b) {
     (void)b;
-    load();
+    char path[sizeof(name->text)];
+    snprintf(path, sizeof(path), "%s", name->text);
+    if (v_file_save("Save As", path, sizeof(path))) {
+        v_set_text(name, path);
+        snprintf(opened, sizeof(opened), "%s", path);
+        cut_off = 0;                                   /* (another file: nothing of it to lose) */
+        save();
+    }
     v_focus(editor);
 }
 
@@ -215,11 +249,12 @@ static void insert_bytes(const char *s, int n) {
     len += n;
 }
 
-static void type_char(char ch) {
+static void type_text(const char *s, int n) {
     will_change(1);
     delete_selection();
-    insert_bytes(&ch, 1);
+    insert_bytes(s, n);
 }
+static void type_char(char ch) { type_text(&ch, 1); }
 
 static void erase(void) {
     if (has_sel()) {
@@ -365,8 +400,12 @@ static int text_event(view_t *v, const struct ws_event *e) {
         else if (k == '\r' || k == '\n') type_char('\n');
         else if (k == '\t') { for (int i = 0; i < 4; i++) type_char(' '); }
         else if (k == 27) anchor = -1;
-        else if (k >= ' ' && k < 127) type_char((char)k);
-        else return 0;
+        else {
+            char s[4];
+            int n = ui_key_text(k, s);
+            if (!n) return 0;
+            type_text(s, n);
+        }
     } else {
         return 0;
     }
@@ -387,9 +426,23 @@ static void find_entered(view_t *f) {
     v_focus(editor);
 }
 
+/* The right button: what the keys do. */
+static void edit_menu(view_t *v, int row, int x, int y) {
+    (void)row;
+    int none = has_sel() ? 0 : V_ITEM_OFF;
+    const v_item items[] = {
+        { "Undo", "Ctrl+Z", KEY_UNDO, n_undo ? 0 : V_ITEM_OFF }, { "Redo", "Ctrl+Y", KEY_REDO, n_redo ? 0 : V_ITEM_OFF },
+        { 0 }, { "Cut", "Ctrl+X", KEY_CUT, none }, { "Copy", "Ctrl+C", KEY_COPY, none },
+        { "Paste", "Ctrl+V", KEY_PASTE, 0 }, { "Select All", "Ctrl+A", KEY_SELECT_ALL, 0 },
+    };
+    struct ws_event e = { WS_EV_KEY, 0, 0, v_menu(items, 7, x, y), 0 };
+    if (e.key) text_event(v, &e);
+}
+
 static int window_key(view_t *v, int k) {             /* Ctrl+S, Ctrl+G from the fields too */
     (void)v;
     if (k == KEY_SAVE) save();
+    else if (k == KEY_OPEN) open_other();
     else if (k == KEY_FIND_NEXT) find_next();
     else if (k == KEY_FIND) v_focus(find);
     else return 0;
@@ -429,13 +482,16 @@ int main(int argc, char **argv) {
     bar->align = V_CENTER;
     name = v_field(bar, argc > 1 ? argv[1] : "notes.txt", name_entered);
     name->flex = 1;
-    v_button(bar, "Open", open_clicked);
+    v_button(bar, "Open", open_clicked)->want_w = 70;
     save_btn = v_button(bar, "Save", save_clicked);
+    save_btn->want_w = 70;
+    v_button(bar, "Save As", save_as)->want_w = 90;
     find = v_field(bar, "", find_entered);
     find->want_w = 160;
     snprintf(find->hint, sizeof(find->hint), "Find");
     editor = v_custom(root, draw_text, text_event);
     editor->focusable = 1;
+    editor->on_menu = edit_menu;
     view_t *foot = v_box(root, V_ROW);
     foot->pad = 4;
     foot->bg = UI_C_ROW_ALT;

@@ -721,9 +721,9 @@ static int screen_event(view_t *v, const struct ws_event *e) {
         key(e->key);
     } else if (e->type == WS_EV_WHEEL) {
         scroll_by(-e->key * 3);
-    } else if (e->type == WS_EV_DOWN && (e->buttons & 2)) {   /* a right click: paste */
+    } else if (e->type == WS_EV_DOWN && e->key == MOUSE_BUTTON_RIGHT) {   /* a right click: paste */
         paste(raw_mode());
-    } else if (e->type == WS_EV_DOWN) {
+    } else if (e->type == WS_EV_DOWN && e->key == MOUSE_BUTTON_LEFT) {
         cell_at(e->x, e->y, &sel_l0, &sel_c0);
         sel_l1 = sel_l0, sel_c1 = sel_c0;
         selecting = 1;

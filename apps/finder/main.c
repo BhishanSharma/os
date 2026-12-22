@@ -14,6 +14,12 @@
 // name that starts with it. Colours are semantic tokens (ui_color), so the
 // window follows Dark and Increase Contrast.
 //
+// A right click, or the Actions button, has the rest: New Folder, Rename, Copy,
+// Cut, Paste, Move to Trash; in the Trash: Put Back, Delete, Empty Trash. Copy
+// and Cut (Ctrl+C, Ctrl+X, Ctrl+V) work from one Files window to another.
+// Delete moves to the Trash, Ctrl+E renames, Ctrl+N makes a folder, Ctrl+R reads
+// the folder again. Long copies show their progress; Esc stops them.
+//
 // Built from views (view.h): the sidebar and the list are tables (icons,
 // headings), the toolbar has buttons and a search field, the path bar is a
 // row of buttons made again for each folder. Changing folder or typing in the
@@ -23,17 +29,18 @@
 #include <string.h>
 #include <os.h>
 #include <view.h>
+#include <files.h>
 
-#define MAX_ENTRIES 128
 #define PATH_LEN 256
 #define HIST 32
-#define KEY_CTRL_F 6
+enum { KEY_COPY = 3, KEY_RENAME = 5, KEY_CTRL_F = 6, KEY_NEW = 14, KEY_RELOAD = 18, KEY_PASTE = 22, KEY_CUT = 24 };
 
 static ui_window win;
-static struct os_dirent entries[MAX_ENTRIES];
+static struct os_dirent *entries;         /* folders first, then by name (files_list) */
 static int count;                         /* entries in the folder */
-static int sorted[MAX_ENTRIES];           /* entry numbers, by name */
-static int vis[MAX_ENTRIES], nvis;        /* the ones the search shows */
+static int *vis, nvis;                    /* the ones the search shows */
+static char trash[FILES_PATH];            /* the Trash's folder ("": none) */
+static int in_trash;
 static int selected = -1;                 /* a row of vis */
 static char cwd[PATH_LEN];
 static char query[48];
@@ -50,7 +57,7 @@ typedef struct {
     char path[64];
     int header;
 } place_t;
-static place_t places[6];
+static place_t places[8];
 static int nplaces;
 
 static void add_place(const char *label, const char *icon, const char *path, int header) {
@@ -65,6 +72,8 @@ static void init_places(const char *home) {
     add_place("Favorites", 0, 0, 1);
     add_place("Home", "user", home, 0);
     add_place("Temporary", "folder", "/TMP", 0);
+    if (trash_folder(trash, sizeof(trash)) < 0) trash[0] = 0;
+    else add_place("Trash", "folder", trash, 0);
     add_place("Locations", 0, 0, 1);
     add_place("System Disk", "computer", "/", 0);
 }
@@ -72,14 +81,6 @@ static void init_places(const char *home) {
 /* ---- Names, kinds, sizes --------------------------------------------------- */
 
 static int upper(int c) { return c >= 'a' && c <= 'z' ? c - 32 : c; }
-
-static int ci_cmp(const char *a, const char *b) {
-    while (*a && upper((unsigned char)*a) == upper((unsigned char)*b)) {
-        a++;
-        b++;
-    }
-    return upper((unsigned char)*a) - upper((unsigned char)*b);
-}
 
 static int contains_ci(const char *hay, const char *needle) {
     for (; *hay; hay++) {
@@ -177,7 +178,7 @@ static void show_count(void) {
 static void refilter(void) {
     nvis = 0;
     for (int i = 0; i < count; i++)
-        if (!qlen || contains_ci(entries[sorted[i]].name, query)) vis[nvis++] = sorted[i];
+        if (!qlen || contains_ci(entries[i].name, query)) vis[nvis++] = i;
     selected = -1;
     list->first_row = 0;
     v_dirty(list);
@@ -191,22 +192,18 @@ static void show_history(void);
 
 static void load(void) {
     getcwd(cwd, sizeof(cwd));
-    int n = listdir(0, entries, MAX_ENTRIES), k = 0;
-    for (int i = 0; i < n; i++) {
-        if (!strcmp(entries[i].name, ".") || !strcmp(entries[i].name, "..")) continue;
-        if (k != i) entries[k] = entries[i];
-        k++;
-    }
-    count = k;
-    for (int i = 0; i < count; i++) sorted[i] = i;
-    for (int i = 1; i < count; i++) {                      /* by name, like the Finder */
-        int v = sorted[i], j = i - 1;
-        while (j >= 0 && ci_cmp(entries[sorted[j]].name, entries[v].name) > 0) {
-            sorted[j + 1] = sorted[j];
-            j--;
+    in_trash = trash[0] && path_ci_same(cwd, trash);
+    free(entries);
+    count = files_list(cwd, &entries);
+    if (count < 0) count = 0;
+    for (int i = 0; in_trash && i < count; i++)            /* (its own list of where things were) */
+        if (!strcmp(entries[i].name, TRASH_LIST)) {
+            memmove(entries + i, entries + i + 1, (size_t)(count - i - 1) * sizeof(entries[0]));
+            count--;
         }
-        sorted[j + 1] = v;
-    }
+    int *more = realloc(vis, (size_t)(count + 1) * sizeof(int));
+    if (more) vis = more;
+    else count = 0;
     refilter();
     const char *base = strrchr(cwd, '/');
     ui_set_title(&win, base && base[1] ? base + 1 : "System Disk");   /* the folder's name */
@@ -401,10 +398,203 @@ static void type_to_select(int ch) {                       /* the next name that
     }
 }
 
+/* ---- Copy, move, delete ---------------------------------------------------------- */
+
+/* What was copied or cut, shared by every Files window of the user. */
+typedef struct { volatile int cut; char path[FILES_PATH]; } fileclip_t;
+static fileclip_t *clip;
+
+static void say(const char *text) { v_set_text(count_lbl, text); }
+
+/* A file's name in the middle of a line (long ones cut). */
+static void say_name(const char *before, const char *name, const char *after) {
+    char t[128];
+    snprintf(t, sizeof(t), "%s\"%.40s%s\"%s", before, name, strlen(name) > 40 ? "..." : "", after);
+    say(t);
+}
+
+static const char *doing = "Copying ";
+static unsigned long said;
+
+/* Long work: say how far it is, four times a second; Esc stops it. */
+static int progress(const char *name, unsigned long done) {
+    unsigned long now = uptime_ms();
+    if (now - said < 250) return 0;
+    said = now;
+    char t[48];
+    if (done) snprintf(t, sizeof(t), ": %lu MB (Esc stops)", done / 1000000);
+    else snprintf(t, sizeof(t), "... (Esc stops)");
+    say_name(doing, name, t);
+    v_update();
+    struct ws_event e;
+    while (ui_poll(&win, &e))
+        if ((e.type == WS_EV_KEY && e.key == 27) || e.type == WS_EV_CLOSE) return 1;
+    return 0;
+}
+
+static void begin(const char *what) {
+    doing = what;
+    said = uptime_ms();                                    /* (short work says nothing) */
+}
+
+/* The folder again, `name` selected (0: the row that was). */
+static void reload(const char *name) {
+    int row = selected;
+    load();
+    for (int i = 0; name && i < nvis; i++)
+        if (!strcmp(entries[vis[i]].name, name)) row = i;
+    if (row >= nvis) row = nvis - 1;
+    selected = row;
+    v_table_select(list, row);
+    v_focus(list);
+}
+
+static void result(const char *what, int r) {              /* after reload: it sets the line under the list */
+    if (r >= 0) return;
+    char t[128];
+    snprintf(t, sizeof(t), "%s: %s", what, files_error(r));
+    say(t);
+}
+
+static int row_path(char *out) {                           /* the selected thing's path */
+    return selected < 0 ? SYSERR_NOENT : path_join(out, FILES_PATH, cwd, entries[vis[selected]].name);
+}
+
+static void do_new_folder(void) {
+    char path[FILES_PATH], name[128];
+    if (files_free_name(path, sizeof(path), cwd, "New Folder") < 0) return;
+    snprintf(name, sizeof(name), "%s", path_name(path));
+    if (!v_prompt("New Folder", name, sizeof(name), "Create")) return;
+    int r = strchr(name, '/') ? SYSERR_BADNAME : path_join(path, sizeof(path), cwd, name);
+    if (r == 0) r = path_exists(path) ? SYSERR_EXIST : mkdir(path);
+    reload(name);
+    result("Cannot make the folder", r);
+}
+
+static void do_rename(void) {
+    char from[FILES_PATH], to[FILES_PATH], name[128];
+    if (row_path(from) < 0) return;
+    if (strlen(path_name(from)) >= sizeof(name)) {
+        say("This name is too long to change here (use mv in Terminal)");
+        return;
+    }
+    snprintf(name, sizeof(name), "%s", path_name(from));
+    if (!v_prompt("Rename", name, sizeof(name), "Rename") || !strcmp(name, path_name(from))) return;
+    int r = strchr(name, '/') ? SYSERR_BADNAME : path_join(to, sizeof(to), cwd, name);
+    if (r == 0) r = files_move(from, to, 0);
+    reload(r == 0 ? name : path_name(from));
+    result("Cannot rename it", r);
+}
+
+static void do_copy(int cut) {
+    char path[FILES_PATH];
+    if (!clip || row_path(path) < 0) return;
+    snprintf(clip->path, sizeof(clip->path), "%s", path);
+    clip->cut = cut;
+    say_name(cut ? "Cut " : "Copied ", path_name(path), cut ? ": paste moves it" : "");
+}
+
+static void do_paste(void) {
+    char from[FILES_PATH], to[FILES_PATH], parent[FILES_PATH];
+    if (!clip || !clip->path[0]) return;
+    int cut = clip->cut;
+    snprintf(from, sizeof(from), "%s", clip->path);
+    if (cut && path_parent(parent, sizeof(parent), from) == 0 && path_ci_same(parent, cwd)) return;   /* it is here */
+    int r = path_exists(from) ? files_free_name(to, sizeof(to), cwd, path_name(from)) : SYSERR_NOENT;
+    begin(cut ? "Moving " : "Copying ");
+    if (r == 0) r = cut ? files_move(from, to, progress) : files_copy(from, to, progress);
+    if (r == 0 && cut) clip->path[0] = 0;
+    reload(r == 0 ? path_name(to) : 0);
+    result(cut ? "Cannot move it here" : "Cannot copy it here", r);
+}
+
+static void do_trash(void) {
+    char path[FILES_PATH];
+    if (row_path(path) < 0) return;
+    begin("Moving ");
+    int r = trash_put(path, progress);
+    reload(0);
+    if (r == 0) say_name("", path_name(path), " is in the Trash");
+    result("Cannot move it to the Trash", r);
+}
+
+static void do_delete(void) {                              /* for good: in the Trash only */
+    char path[FILES_PATH], q[128];
+    if (row_path(path) < 0) return;
+    snprintf(q, sizeof(q), "Delete \"%.60s\"?", path_name(path));
+    if (!v_ask(q, "It cannot be brought back.", "Delete", "Cancel")) return;
+    begin("Deleting ");
+    int r = files_delete(path, progress);
+    reload(0);
+    result("Cannot delete it", r);
+}
+
+static void do_restore(void) {
+    char to[FILES_PATH];
+    if (selected < 0) return;
+    begin("Moving ");
+    int r = trash_restore(entries[vis[selected]].name, to, sizeof(to), progress);
+    reload(0);
+    if (r == 0) {
+        char t[128];
+        snprintf(t, sizeof(t), "Put back: %.100s", to);
+        say(t);
+    }
+    if (r == SYSERR_NOENT) say("Its folder is gone: use Cut, then Paste where it should be");
+    else result("Cannot put it back", r);
+}
+
+static void do_empty(void) {
+    if (!count || !v_ask("Empty the Trash?", "What is in it cannot be brought back.", "Empty Trash", "Cancel")) return;
+    begin("Deleting ");
+    int r = trash_empty(progress);
+    reload(0);
+    result("Not all of it could be deleted", r);
+}
+
+enum { A_OPEN = 1, A_NEW, A_RENAME, A_COPY, A_CUT, A_PASTE, A_TRASH, A_RESTORE, A_DELETE, A_EMPTY };
+
+static void actions(int x, int y) {
+    int none = selected < 0 ? V_ITEM_OFF : 0;
+    const v_item normal[] = {
+        { "Open", "Enter", A_OPEN, none }, { "Rename...", "Ctrl+E", A_RENAME, none }, { 0 },
+        { "Copy", "Ctrl+C", A_COPY, none }, { "Cut", "Ctrl+X", A_CUT, none },
+        { "Paste", "Ctrl+V", A_PASTE, clip && clip->path[0] ? 0 : V_ITEM_OFF }, { 0 },
+        { "New Folder...", "Ctrl+N", A_NEW, 0 }, { 0 },
+        { "Move to Trash", "Delete", A_TRASH, trash[0] ? none : V_ITEM_OFF },
+    };
+    const v_item trashed[] = {
+        { "Put Back", 0, A_RESTORE, none }, { "Cut", "Ctrl+X", A_CUT, none }, { 0 },
+        { "Delete...", "Delete", A_DELETE, none }, { "Empty Trash...", 0, A_EMPTY, count ? 0 : V_ITEM_OFF },
+    };
+    switch (in_trash ? v_menu(trashed, 5, x, y) : v_menu(normal, 10, x, y)) {
+    case A_OPEN: open_row(selected); break;
+    case A_NEW: do_new_folder(); break;
+    case A_RENAME: do_rename(); break;
+    case A_COPY: do_copy(0); break;
+    case A_CUT: do_copy(1); break;
+    case A_PASTE: do_paste(); break;
+    case A_TRASH: do_trash(); break;
+    case A_RESTORE: do_restore(); break;
+    case A_DELETE: do_delete(); break;
+    case A_EMPTY: do_empty(); break;
+    }
+}
+
+static void list_menu(view_t *t, int row, int x, int y) { (void)t; (void)row; actions(x, y); }
+static void actions_clicked(view_t *b) { actions(b->x, b->y + b->h + 2 * S); }
+
 /* Keys nothing else took: the folder's shortcuts. */
 static int window_key(view_t *v, int k) {
     (void)v;
     if (k == KEY_CTRL_F) v_focus(search);
+    else if (k == KEY_COPY && !in_trash) do_copy(0);
+    else if (k == KEY_CUT) do_copy(1);
+    else if (k == KEY_PASTE && !in_trash) do_paste();
+    else if (k == KEY_NEW && !in_trash) do_new_folder();
+    else if (k == KEY_RENAME && !in_trash) do_rename();
+    else if (k == KEY_RELOAD) reload(0);
+    else if (KEYCODE_BASE(k) == KEYCODE_DELETE) in_trash ? do_delete() : do_trash();
     else if (k == 27) {
         clear_search();
         refilter();
@@ -423,7 +613,12 @@ int main(int argc, char **argv) {
     ui_set_resizable(&win);
     struct os_user u;
     char home[64] = "/";
-    if (getuser(&u) == 0 && u.home[0]) snprintf(home, sizeof(home), "%s", u.home);
+    char name[32] = "ws.files";
+    if (getuser(&u) == 0) {
+        if (u.home[0]) snprintf(home, sizeof(home), "%s", u.home);
+        snprintf(name, sizeof(name), "ws.files.%u", u.uid);
+    }
+    clip = shm_map(name, sizeof(*clip));
     init_places(home);
 
     view_t *root = v_box(0, V_ROW);
@@ -449,9 +644,9 @@ int main(int argc, char **argv) {
     bar->align = V_CENTER;
     back_btn = v_button(bar, "<", back_clicked);
     fwd_btn = v_button(bar, ">", fwd_clicked);
-    v_spacer(bar);
+    v_button(bar, "Actions", actions_clicked);
     search = v_field(bar, "", search_entered);
-    search->want_w = 200;
+    search->flex = 1;                                       /* (narrow with the window) */
     search->on_change = search_changed;
     snprintf(search->hint, sizeof(search->hint), "Search");
     static const char *heads[] = { "Name", "Size", "Kind" };
@@ -460,6 +655,7 @@ int main(int argc, char **argv) {
     list->row_icon = entry_icon;
     list->on_select = entry_picked;
     list->on_open = entry_opened;
+    list->on_menu = list_menu;
     path_bar = v_box(main_col, V_ROW);
     path_bar->pad = 4;
     path_bar->gap = 2;
