@@ -168,7 +168,7 @@ Programs are compiled with `-mgeneral-regs-only`: no `float`/`double` yet.
   fault, Ctrl+C or `kill` frees the program and leaves a zombie task whose exit code the
   shell collects.
 * **System calls.** `int 0x80` (an IDT gate with DPL 3), number in `rax`, arguments in `rdi`,
-  `rsi`, `rdx`, result in `rax`. The numbers are in `src/intf/sys/syscall_nums.h`, shared by
+  `rsi`, `rdx`, result in `rax`. The numbers are in `kernel/include/sys/syscall_nums.h`, shared by
   the kernel (`sys/process.c`) and the library. Every pointer a program passes is checked
   against its page tables before the kernel touches it.
 * **Users.** A program runs as the logged-in user. Opening a file for writing or deleting

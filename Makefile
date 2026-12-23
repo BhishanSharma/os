@@ -33,8 +33,8 @@ BEARSSL_DIR ?= /root/bearssl
 BEARSSL_BUILD = $(BUILD)/bearssl
 BEARSSL_LIB = $(BEARSSL_BUILD)/libbearssl.a
 
-LINKER_LD  := targets/x86_64/linker.ld
-ISO_SRC    := targets/x86_64/iso
+LINKER_LD := boot/targets/x86_64/linker.ld
+ISO_SRC   := boot/targets/x86_64/iso
 
 BUILD      := build
 DIST       := dist/x86_64
@@ -51,7 +51,7 @@ LOADER_CC  := x86_64-w64-mingw32-gcc
 DISK_IMG   ?= disk.img
 
 # FAT32 image GRUB loads into RAM at boot (files for PCs without an IDE disk).
-RAMDISK_DIR := targets/x86_64/ramdisk
+RAMDISK_DIR := boot/targets/x86_64/ramdisk
 RAMDISK_MB  ?= 112
 RAMDISK_GZ  := $(BUILD)/ramdisk.img.gz
 RAMDISK_STAGE := $(BUILD)/ramdisk-files

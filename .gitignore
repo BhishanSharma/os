@@ -22,8 +22,8 @@ disk.img
 .vscode/*
 !.vscode/tasks.json
 __pycache__/
-!targets/x86_64/ramdisk/UIFONT.BIN
-!targets/x86_64/ramdisk/ICONS.BIN
+!boot/targets/x86_64/ramdisk/UIFONT.BIN
+!boot/targets/x86_64/ramdisk/ICONS.BIN
 
 # Logs copied off the USB stick (scripts/usb-logs.ps1)
 /logs/

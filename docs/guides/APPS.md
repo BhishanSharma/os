@@ -212,7 +212,7 @@ debug output, which shows up in the test logs.
 
 ## Icons
 
-The icons live in `targets/x86_64/ramdisk/ICONS.BIN`, made by
+The icons live in `boot/targets/x86_64/ramdisk/ICONS.BIN`, made by
 `python scripts/gen-icons.py` (needs Pillow: `pip install pillow`). It takes
 the icons in `third_party/icons/` and every `apps/NAME/icon.png` (a square
 PNG with transparency, 512 x 512 or bigger), which becomes the icon `NAME`.

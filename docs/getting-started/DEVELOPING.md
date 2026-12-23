@@ -113,7 +113,7 @@ Use `hbreak` (hardware breakpoints) because the CPU switches modes early in boot
 
 ### Add a shell command
 
-In `src/impl/x86_64/sys/shell.c`, add a branch to `shell_execute_command()`:
+In `kernel/arch/x86_64/sys/shell.c`, add a branch to `shell_execute_command()`:
 
 ```c
 else if (strncmp(line, "hello ", 6) == 0)
@@ -127,10 +127,10 @@ Then add it to `cmd_help()` and to `docs/guides/SHELL.md`. (Commands are a hand-
 
 ### Add a driver
 
-1. Header: `src/intf/drivers/mydev.h` with the public API.
-2. Source: `src/impl/x86_64/drivers/mydev.c`; `#include "drivers/mydev.h"` and
+1. Header: `kernel/include/drivers/mydev.h` with the public API.
+2. Source: `kernel/arch/x86_64/drivers/mydev.c`; `#include "drivers/mydev.h"` and
    `"../lib/ports.h"` for `inb`/`outb`. The Makefile finds new `.c` files automatically.
-3. Call `mydev_init()` from `kernel_main()` in `src/impl/kernel/main.c`.
+3. Call `mydev_init()` from `kernel_main()` in `kernel/core/main.c`.
 4. If it uses an interrupt:
    * add an assembly stub in `core/irq.asm` (copy `irq_nic_stub`; it must `iretq`),
    * `idt_set_entry(0x20 + irq, your_stub, 0x8E);`
@@ -139,12 +139,12 @@ Then add it to `cmd_help()` and to `docs/guides/SHELL.md`. (Commands are a hand-
 
 ### Add a source file in a new folder
 
-Anything under `src/impl/x86_64/**` or `src/impl/kernel/**` is picked up; headers go
-in `src/intf/<same area>/`.
+Anything under `kernel/arch/x86_64/**` or `kernel/core/**` is picked up; headers go
+in `kernel/include/<same area>/`.
 
 ## Conventions
 
-* Include project headers relative to `src/intf` (`"drivers/fat32.h"`).
+* Include project headers relative to `kernel/include` (`"drivers/fat32.h"`).
 * Freestanding C: no libc. Use `kprintf`, `kmalloc`/`kfree` and the helpers in `lib/string.h`.
 * There is one 32 KiB boot stack (with an unmapped guard page below it, so overflow panics
   instead of corrupting memory). Keep big buffers off the stack: use `kmalloc`.

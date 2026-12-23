@@ -2,40 +2,43 @@
 
 ## Source layout
 
-```
+```text
 buildenv/Dockerfile            Build container (cross-gcc, nasm, grub, xorriso)
-Makefile                       Build system  (`make help`)
+Makefile                       Build system (`make help`)
 build.ps1                      Windows one-shot: build + disk + QEMU
-scripts/mkdisk.sh              Creates a FAT32 test disk without root
-scripts/mkramdisk.sh           Builds the gzipped FAT32 RAM disk image (boot/ramdisk.img.gz)
+scripts/                       Build and utility scripts
 user/                          User programs (ring 3): crt0, linker script, C library, programs/
-targets/x86_64/
-  linker.ld                    Kernel linked at 1 MiB, entry symbol `start`, exports kernel_start/kernel_end
-  iso/boot/grub/grub.cfg       GRUB menu: multiboot2 /boot/kernel.bin, module2 /boot/ramdisk.img.gz
-  ramdisk/                     Files copied into the RAM disk image
-src/
-  intf/                        Public headers  (-I src/intf, include as "drivers/fat32.h")
+
+kernel/
+  include/                     Public kernel headers
     core/  drivers/  lib/  sys/
-  impl/
-    kernel/main.c              kernel_main(): initialises everything, starts the shell
-    x86_64/
-      boot/                    header.asm (Multiboot2), main.asm (32->64 bit), main64.asm
-      core/                    gdt.c (GDT+TSS), idt.c, exceptions.c (panic screen), isr.c,
-                               exc_stubs.asm (vectors 0-31), irq.asm (IRQ stubs), gdt_load.asm, idt_load.asm
-      drivers/                 ata, fat32, heap, keyboard, memory, paging, pci, pic, rtl8139, timer
-      lib/                     print (VGA + kprintf), serial (COM1), string, string_utils, compiler, ports.h
-      sys/                     shell, editor, script, system (reboot)
+  core/                        Kernel implementation
+    main.c                     kernel_main(): initialises everything, starts the shell
+  arch/x86_64/
+    boot/                      header.asm (Multiboot2), main.asm (32->64 bit), main64.asm
+    core/                      GDT, IDT, exceptions, interrupt stubs
+    drivers/                   Architecture-specific drivers
+    lib/                       Low-level libraries and port I/O
+    sys/                       Architecture-specific system code
+
+boot/
+  uefi/                        Terminal OS's own 64-bit UEFI loader
+  targets/x86_64/
+    linker.ld                  Kernel linker script
+    iso/                       GRUB ISO configuration
+    ramdisk/                   Files copied into the RAM disk image
 ```
 
-Headers live in `src/intf`, implementations in `src/impl`. A header such as
-`src/intf/drivers/pic.h` is included as `#include "drivers/pic.h"`.
-`src/impl/x86_64/lib/ports.h` (port I/O helpers `inb`/`outb`...) is private and
+Headers live in `kernel/include`, implementations in `kernel/core` and
+`kernel/arch/x86_64`. A header such as
+`kernel/include/drivers/pic.h` is included as `#include "drivers/pic.h"`.
+`kernel/arch/x86_64/lib/ports.h` (port I/O helpers `inb`/`outb`...) is private and
 included with a relative path.
 
 ## Boot flow
 
 ```
-UEFI -> TERMOS.EFI (loader/, 64-bit)    or    BIOS/UEFI -> GRUB (the legacy ISO)
+UEFI -> TERMOS.EFI (boot/uefi/, 64-bit)    or    BIOS/UEFI -> GRUB (the legacy ISO)
   both load kernel.bin's segments at their physical addresses from 1 MiB
   start64 (main.asm, from TERMOS.EFI)      start (main.asm, 32-bit, from GRUB)
                                              check multiboot magic, CPUID, long mode
@@ -45,11 +48,11 @@ UEFI -> TERMOS.EFI (loader/, 64-bit)    or    BIOS/UEFI -> GRUB (the legacy ISO)
   enter_high: jump to the kernel's own addresses (top 2 GiB)
   long_mode_start  (main64.asm, 64-bit)
     zero the data segment registers, call kernel_main
-  kernel_main      (kernel/main.c)
+  kernel_main      (kernel/core/main.c)
 ```
 
 `main.asm` lives in section `.boot`, linked at its load address; everything
-else is linked at `KERNEL_VMA` + its load address (`targets/x86_64/linker.ld`),
+else is linked at `KERNEL_VMA` + its load address (`boot/targets/x86_64/linker.ld`),
 so before paging it refers to kernel symbols as `PHYS(symbol)`.
 
 `kernel_main` then, in order:
@@ -70,7 +73,7 @@ so before paging it refers to kernel symbols as `PHYS(symbol)`.
    `disk_read_sectors`/`disk_write_sectors` to the ATA driver or to the RAM disk in memory.
 8. `sti` (enable interrupts), DHCP (`net_configure()`), then `shell_run()`, which never returns.
 
-## Virtual memory (`src/intf/drivers/addr.h`)
+## Virtual memory (`kernel/include/drivers/addr.h`)
 
 The kernel lives in the upper half of every address space; the lower half is
 the running program's own (128 TiB). A program's PML4 shares entries 256-511
