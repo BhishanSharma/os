@@ -1,6 +1,6 @@
 # Performance: Terminal OS against Linux
 
-`tests/bench/run_bench.py` runs the same microbenchmarks (`user/programs/bench.c`,
+`tests/bench/run_bench.py` runs the same microbenchmarks (`userspace/programs/bench.c`,
 in the manner of lmbench) on Terminal OS and on Linux, on the same virtual
 machine, and prints them side by side.
 
@@ -98,9 +98,9 @@ Measured first (`before`: the kernel of commit 3c9f14b), then changed:
 | `wait()` slept 10-20 ms between looks at its child; a child's end now wakes it | `sys/task.c` `task_exit`, `sys/process.c` `wait_for`, `sys_wait` | `fork`+`wait` 14.7 ms -> 0.1 ms. Every shell command, pipeline and `make` waited up to 20 ms per child |
 | System calls by `syscall`/`sysret` instead of `int 0x80`/`iretq` (`int 0x80` still works) | `core/usermode.asm`, `core/gdt.c` (user data before user code in the GDT, for SYSRET) | the null call 223 -> about 55 ns |
 | Each core's data behind GS (`swapgs` on every way in from ring 3 and out); `cpu_index()` was an RDTSCP (30-40 cycles), several per system call | `core/percpu.inc`, every entry stub, `sys/smp.c` | locked calls 488 -> about 140 ns |
-| `memcpy`/`memset`/`memmove`: `rep movsq`/`rep stosq` (and `movsb`/`stosb` for the last 0-7 bytes) instead of byte loops, in the kernel and the C library. Quad words, not all bytes: as fast on the hardware, and QEMU's TCG, which repeats string instructions an element at a time, drew the desktop 1.5-2x slower with `movsb` | `lib/string.c`, `drivers/memory.c`, `user/lib/string.c` | 4 KiB read 3.4 -> 0.37 us; every page zeroed, every pipe, every frame |
+| `memcpy`/`memset`/`memmove`: `rep movsq`/`rep stosq` (and `movsb`/`stosb` for the last 0-7 bytes) instead of byte loops, in the kernel and the C library. Quad words, not all bytes: as fast on the hardware, and QEMU's TCG, which repeats string instructions an element at a time, drew the desktop 1.5-2x slower with `movsb` | `lib/string.c`, `drivers/memory.c`, `userspace/lib/string.c` | 4 KiB read 3.4 -> 0.37 us; every page zeroed, every pipe, every frame |
 | The clock from the TSC (rate from the hypervisor, CPUID 0x15, or PIT channel 2), not by counting timer interrupts | `drivers/timer.c` | under WHPX the old clock fell 30% behind (interrupts arrive late or merged); `uptime` and every timeout are right now |
-| Programs read the clock themselves (`rdtsc` and one multiply, as Linux's vDSO); one `SYSTEM_CLOCK` call gives the rate | `user/lib/os.c`, `SYSTEM_CLOCK` | 207 -> 11 ns |
+| Programs read the clock themselves (`rdtsc` and one multiply, as Linux's vDSO); one `SYSTEM_CLOCK` call gives the rate | `userspace/lib/os.c`, `SYSTEM_CLOCK` | 207 -> 11 ns |
 | The page allocator hands out the pages freed last first (cache-hot; under a hypervisor already backed by the host) | `drivers/physmem.c` | page fault 18.9 -> about 1.6 us |
 | Pipes: a 64 KiB ring copied in at most two `memcpy`s (was 16 KiB, a byte and a `%` at a time) | `sys/pipe.c` | pipe bandwidth |
 | `bklstat`'s hold times (two TSC reads on every take of the kernel lock) only from `bklstat reset` on | `sys/smp.c` | locked calls |

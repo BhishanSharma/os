@@ -63,25 +63,25 @@ RAMDISK_SIZE = $(if $(LADYBIRD),$(shell echo $$(($(RAMDISK_MB) + $(LADYBIRD_MB))
 
 # ---- User programs (ring 3) -------------------------------------------------
 # Static ELF executables linked at 1 GiB against the small C library in
-# user/lib. Every user/programs/NAME.c becomes NAME.elf on the RAM disk; typing
+# userspace/lib. Every userspace/programs/NAME.c becomes NAME.elf on the RAM disk; typing
 # NAME in the shell runs it.
 USER_BUILD  := $(BUILD)/user
-USER_CFLAGS := -c -I user/include -I kernel/include \
+USER_CFLAGS := -c -I userspace/include -I kernel/include \
                -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns \
                -fno-pie -fno-stack-protector -mgeneral-regs-only \
                -fno-asynchronous-unwind-tables -O2 -Wall -Wextra -Wno-unused-parameter
-user_lib_obj := $(patsubst user/lib/%.c,$(USER_BUILD)/lib/%.o,$(wildcard user/lib/*.c))
-user_progs   := $(patsubst user/programs/%.c,%,$(wildcard user/programs/*.c))
+user_lib_obj := $(patsubst userspace/lib/%.c,$(USER_BUILD)/lib/%.o,$(wildcard userspace/lib/*.c))
+user_progs   := $(patsubst userspace/programs/%.c,%,$(wildcard userspace/programs/*.c))
 USER_ELFS    := $(addprefix $(USER_BUILD)/,$(addsuffix .elf,$(user_progs)))
-# A program in several files: a folder user/programs/NAME/, all its .c files
+# A program in several files: a folder userspace/programs/NAME/, all its .c files
 # linked into NAME.elf (like an app, without the Dock).
-prog_dirs    := $(notdir $(patsubst %/,%,$(wildcard user/programs/*/)))
+prog_dirs    := $(notdir $(patsubst %/,%,$(wildcard userspace/programs/*/)))
 USER_ELFS    += $(addprefix $(USER_BUILD)/,$(addsuffix .elf,$(prog_dirs)))
-prog_objs     = $(patsubst user/programs/$(1)/%.c,$(USER_BUILD)/programs/$(1)/%.o,$(wildcard user/programs/$(1)/*.c))
+prog_objs     = $(patsubst userspace/programs/$(1)/%.c,$(USER_BUILD)/programs/$(1)/%.o,$(wildcard userspace/programs/$(1)/*.c))
 
 # Apps: every folder desktop/apps/NAME/ with an app.cfg. All its .c files
 # link into NAME.elf, and app.cfg puts it in the Dock (DOCK.CFG).
-# See docs/APPS.md.
+# See docs/guides/APPS.md.
 app_names    := $(patsubst desktop/apps/%/app.cfg,%,$(wildcard desktop/apps/*/app.cfg))
 APP_ELFS     := $(addprefix $(USER_BUILD)/,$(addsuffix .elf,$(app_names)))
 app_objs      = $(patsubst desktop/apps/$(1)/%.c,$(USER_BUILD)/apps/$(1)/%.o,$(wildcard desktop/apps/$(1)/*.c))
@@ -316,11 +316,11 @@ user: $(USER_ELFS) $(APP_ELFS) ## Build the user programs and apps (build/user/*
 # Keep the program objects (make would delete them as intermediates).
 .SECONDARY:
 
-$(USER_BUILD)/lib/%.o: user/lib/%.c
+$(USER_BUILD)/lib/%.o: userspace/lib/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(USER_CFLAGS) -MMD -MP $< -o $@
 
-$(USER_BUILD)/programs/%.o: user/programs/%.c
+$(USER_BUILD)/programs/%.o: userspace/programs/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(USER_CFLAGS) -I $(dir $<) -MMD -MP $< -o $@
 
@@ -352,19 +352,19 @@ $(USER_BUILD)/apps/calculator/%.o: USER_CFLAGS := $(filter-out -mgeneral-regs-on
 # The benchmark (tests/bench) works out its results in floating point.
 $(USER_BUILD)/programs/bench.o: USER_CFLAGS := $(filter-out -mgeneral-regs-only,$(USER_CFLAGS))
 
-$(USER_BUILD)/crt0.o: user/crt0.asm
+$(USER_BUILD)/crt0.o: userspace/crt0.asm
 	@mkdir -p $(dir $@)
 	$(NASM) -f elf64 $< -o $@
 
 $(USER_BUILD)/libc.a: $(user_lib_obj)
 	$(CROSS)ar rcs $@ $^
 
-$(USER_BUILD)/%.elf: $(USER_BUILD)/programs/%.o $(USER_BUILD)/crt0.o $(USER_BUILD)/libc.a user/user.ld
-	$(LD) -T user/user.ld -z max-page-size=4096 -z noexecstack -o $@ $(USER_BUILD)/crt0.o $< $(USER_BUILD)/libc.a
+$(USER_BUILD)/%.elf: $(USER_BUILD)/programs/%.o $(USER_BUILD)/crt0.o $(USER_BUILD)/libc.a userspace/user.ld
+	$(LD) -T userspace/user.ld -z max-page-size=4096 -z noexecstack -o $@ $(USER_BUILD)/crt0.o $< $(USER_BUILD)/libc.a
 
 define PROG_RULE
-$(USER_BUILD)/$(1).elf: $(call prog_objs,$(1)) $(USER_BUILD)/crt0.o $(USER_BUILD)/libc.a user/user.ld
-	$$(LD) -T user/user.ld -z max-page-size=4096 -z noexecstack -o $$@ $(USER_BUILD)/crt0.o $(call prog_objs,$(1)) $(USER_BUILD)/libc.a
+$(USER_BUILD)/$(1).elf: $(call prog_objs,$(1)) $(USER_BUILD)/crt0.o $(USER_BUILD)/libc.a userspace/user.ld
+	$$(LD) -T userspace/user.ld -z max-page-size=4096 -z noexecstack -o $$@ $(USER_BUILD)/crt0.o $(call prog_objs,$(1)) $(USER_BUILD)/libc.a
 endef
 $(foreach p,$(prog_dirs),$(eval $(call PROG_RULE,$(p))))
 
@@ -374,15 +374,15 @@ $(USER_BUILD)/apps/%.o: desktop/apps/%.c
 	$(CC) $(USER_CFLAGS) -I $(dir $<) -MMD -MP $< -o $@
 
 define APP_RULE
-$(USER_BUILD)/$(1).elf: $(call app_objs,$(1)) $$(APP_LIBS_$(1)) $(USER_BUILD)/crt0.o $(USER_BUILD)/libc.a user/user.ld
-	$$(LD) -T user/user.ld -z max-page-size=4096 -z noexecstack -o $$@ $(USER_BUILD)/crt0.o $(call app_objs,$(1)) $$(APP_LIBS_$(1)) $(USER_BUILD)/libc.a
+$(USER_BUILD)/$(1).elf: $(call app_objs,$(1)) $$(APP_LIBS_$(1)) $(USER_BUILD)/crt0.o $(USER_BUILD)/libc.a userspace/user.ld
+	$$(LD) -T userspace/user.ld -z max-page-size=4096 -z noexecstack -o $$@ $(USER_BUILD)/crt0.o $(call app_objs,$(1)) $$(APP_LIBS_$(1)) $(USER_BUILD)/libc.a
 endef
 $(foreach a,$(app_names),$(eval $(call APP_RULE,$(a))))
 
 # An app for other people, as a package to install with `tapp` (docs/PACKAGES.md):
 #   make tapp SRC=examples/hello    ->  build/packages/hello.tapp
 .PHONY: tapp
-tapp: $(USER_BUILD)/crt0.o $(USER_BUILD)/libc.a user/user.ld ## Package an app folder for tapp: make tapp SRC=folder
+tapp: $(USER_BUILD)/crt0.o $(USER_BUILD)/libc.a userspace/user.ld ## Package an app folder for tapp: make tapp SRC=folder
 	@test -n "$(SRC)" || { echo "make tapp SRC=folder   (a folder with app.cfg and .c files)"; exit 1; }
 	sh scripts/mktapp.sh "$(SRC)" "$(USER_BUILD)" "$(CC) $(USER_CFLAGS)" "$(LD)" $(BUILD)/packages
 

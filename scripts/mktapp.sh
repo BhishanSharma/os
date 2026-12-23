@@ -5,7 +5,7 @@
 # SRC has app.cfg (with id = the folder's name), its .c (and .h) files, and
 # perhaps icon.png and other files the app reads (flat, no folders). The .c
 # files become the program ID, linked like the built-in apps (crt0, libc.a:
-# user/include is the SDK). OUT/ID.tapp is a ustar archive of app.cfg, ID,
+# userspace/include is the SDK). OUT/ID.tapp is a ustar archive of app.cfg, ID,
 # icon.png and the other files.
 set -e
 src=${1%/}
@@ -27,7 +27,7 @@ mkdir -p "$work/obj" "$work/files"
 for c in "$src"/*.c; do
     $cc -I "$src" "$c" -o "$work/obj/$(basename "$c" .c).o"
 done
-$ld -T user/user.ld -z max-page-size=4096 -z noexecstack -o "$work/files/$id" "$ub/crt0.o" "$work"/obj/*.o "$ub/libc.a"
+$ld -T userspace/user.ld -z max-page-size=4096 -z noexecstack -o "$work/files/$id" "$ub/crt0.o" "$work"/obj/*.o "$ub/libc.a"
 
 for f in "$src"/*; do                              # everything else but the sources
     case "$f" in *.c|*.h) continue ;; esac

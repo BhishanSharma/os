@@ -95,8 +95,8 @@ def main():
     title = sys.argv[2] if len(sys.argv) == 3 else name.capitalize()
     if not re.fullmatch(r"[a-z][a-z0-9]{0,7}", name):
         sys.exit("The name is the program's file name: 1-8 lower-case letters or digits, starting with a letter.")
-    if os.path.exists(os.path.join(ROOT, "user", "programs", name + ".c")):
-        sys.exit("There is already a program called %s (user/programs/%s.c)." % (name, name))
+    if os.path.exists(os.path.join(ROOT, "userspace", "programs", name + ".c")):
+        sys.exit("There is already a program called %s (userspace/programs/%s.c)." % (name, name))
     folder = os.path.join(ROOT, "desktop", "apps", name)
     if os.path.exists(folder):
         sys.exit("desktop/apps/%s exists already." % name)

@@ -1113,7 +1113,7 @@ void print_set_graphics(int on) {
 /* ---- The boot screen -------------------------------------------------------
  * DOOR OS starting: a dark room and a door standing slightly ajar, the light
  * behind it growing with each boot step. loginwindow draws the very same door
- * (user/programs/loginwindow.c, door_scene) and then opens it: the light fills
+ * (userspace/programs/loginwindow.c, door_scene) and then opens it: the light fills
  * the screen and the desktop (the Lobby) appears in it. The text goes on
  * underneath (graphics mode 2 leaves it alone) and comes back when a program
  * gives up the screen, a text login asks for something, or the kernel panics.

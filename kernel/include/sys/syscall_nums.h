@@ -1,5 +1,5 @@
 /* syscall_nums.h - the system call interface, shared by the kernel
- * (sys/process.c) and the user C library (user/lib).
+ * (sys/process.c) and the user C library (userspace/lib).
  *
  * Calling convention (like Linux): `int 0x80` with the number in rax and the
  * arguments in rdi, rsi, rdx, r10, r8; the result comes back in rax. Negative

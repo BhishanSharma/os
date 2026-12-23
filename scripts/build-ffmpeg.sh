@@ -7,7 +7,7 @@
 # Opus, Vorbis, FLAC and ALAC decoders, with FFmpeg's x86 assembly (SSE/AVX2,
 # chosen at run time), decoding on several threads (the C library's pthreads).
 # No files or network: the program does those.
-# It is compiled against the OS's own C library (user/include, libc.a), so
+# It is compiled against the OS's own C library (userspace/include, libc.a), so
 # build that first (make user). LGPL 2.1: see SRC/COPYING.LGPLv2.1.
 set -eu
 SRC=$(cd "$1" && pwd)
@@ -27,8 +27,8 @@ cd "$OUT/build"
   --enable-decoder=h264,hevc,mpeg4,vp8,vp9,aac,aac_latm,mp3float,mp2float,opus,vorbis,flac,alac,pcm_s16le,pcm_s24le,pcm_f32le \
   --enable-demuxer=mov,matroska,avi,mp3,aac,flac,ogg,wav \
   --enable-parser=h264,hevc,aac,mpeg4video,vp8,vp9,mpegaudio,opus,vorbis,flac \
-  --extra-cflags="-I$ROOT/user/include -I$ROOT/src/intf -ffreestanding -fno-stack-protector -fno-pie -fno-asynchronous-unwind-tables" \
-  --extra-ldflags="-nostdlib -static -T $ROOT/user/user.ld $ROOT/build/user/crt0.o" \
+  --extra-cflags="-I$ROOT/userspace/include -I$ROOT/kernel/include -ffreestanding -fno-stack-protector -fno-pie -fno-asynchronous-unwind-tables" \
+  --extra-ldflags="-nostdlib -static -T $ROOT/userspace/user.ld $ROOT/build/user/crt0.o" \
   --extra-libs="$ROOT/build/user/libc.a -lgcc" > configure.log
 # The OS has an mmap of its own (os.h: mmap(len, prot, fd)), not POSIX's.
 sed -i "s/#define HAVE_MMAP 1/#define HAVE_MMAP 0/" config.h

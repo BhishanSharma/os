@@ -1,4 +1,4 @@
-/* math.h - floating point maths (user/lib/math.c, from musl).
+/* math.h - floating point maths (userspace/lib/math.c, from musl).
  * Programs built with -mgeneral-regs-only cannot use it; ports (FFmpeg,
  * minimp3) are built with SSE allowed. */
 #ifndef MATH_H

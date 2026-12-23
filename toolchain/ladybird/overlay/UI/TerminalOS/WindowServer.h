@@ -1,7 +1,7 @@
 /*
  * Ladybird on Terminal OS: a window of Terminal OS's window server.
  *
- * The protocol (user/include/ws.h in the OS): a request to the
+ * The protocol (userspace/include/ws.h in the OS): a request to the
  * "windowserver" port makes the window; its pixels and an event ring are a
  * shared memory surface, mapped by name.
  *
@@ -36,7 +36,7 @@ struct WindowEvent {
     int buttons;
 };
 
-// The clipboard every program of the user shares (the OS's user/lib/ui.c).
+// The clipboard every program of the user shares (the OS's userspace/lib/ui.c).
 ByteString clipboard_get();
 void clipboard_set(StringView);
 

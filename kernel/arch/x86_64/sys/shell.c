@@ -131,7 +131,7 @@ static int user_shell(void)
 }
 
 /* pid 1: log a user in, run their shell, repeat. */
-/* launchd (a program, user/programs/launchd.c) starts login and the other
+/* launchd (a program, userspace/programs/launchd.c) starts login and the other
  * services and keeps them running. Returns if there is none (or the `nolaunchd`
  * boot option) or it ended. */
 static void run_launchd(void)

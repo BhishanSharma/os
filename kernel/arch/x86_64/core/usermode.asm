@@ -4,7 +4,7 @@
 ; value in struct cpu_local, core/gdt.c, through GS: core/percpu.inc).
 ;
 ; Two ways in, one frame (struct exc_frame, core/exceptions.h): `syscall`
-; (what user/include/os.h and the C library use) and `int 0x80` (programs
+; (what userspace/include/os.h and the C library use) and `int 0x80` (programs
 ; built before; it still works). rax = number, arguments in rdi, rsi, rdx,
 ; r10, r8, r9; the result goes back in rax. `syscall` itself overwrites rcx
 ; (with the return address) and r11 (with rflags).

@@ -13,7 +13,7 @@
                                                     saved runs (build/bench/results-LABEL.json) side by
                                                     side, as a Markdown table
 
-Both systems run user/programs/bench.c (lmbench-style microbenchmarks) on
+Both systems run userspace/programs/bench.c (lmbench-style microbenchmarks) on
 QEMU with the same CPU model, cores and memory, with Windows' hypervisor
 (WHPX) so the instructions run on the real processor. Linux is Alpine's stock
 "virt" kernel (6.6 LTS), as a distribution ships it, with the benchmark as

@@ -51,7 +51,7 @@ which works as the system's program directory even when the files are on the ATA
 ## The shell is a user program
 
 Like `login` and `bash` on Linux, the kernel only logs you in: pid 1 (`login`) checks the
-password, then starts `SHELL.ELF` (`user/programs/shell.c`) as you, in your home folder, and
+password, then starts `SHELL.ELF` (`userspace/programs/shell.c`) as you, in your home folder, and
 waits for it. Everything you type goes to that ring-3 program. For each command it:
 
 1. runs it itself if it is a shell command: `cd`, `pwd`, `jobs`, `ps`, `fg`, `kill`, `su`,
@@ -111,7 +111,7 @@ A file name with spaces works with or without quotes: `cat my notes.txt`.
 A program with a window (an app in the Dock) goes in `apps/` instead: see
 [APPS.md](APPS.md). This section is about command-line programs.
 
-1. Create `user/programs/NAME.c` (8 characters at most, the FAT short-name limit):
+1. Create `userspace/programs/NAME.c` (8 characters at most, the FAT short-name limit):
 
    ```c
    #include <stdio.h>
@@ -123,11 +123,11 @@ A program with a window (an app in the Dock) goes in `apps/` instead: see
    }
    ```
 
-2. Build as usual (`.\build.ps1`). Every file in `user/programs/` becomes `NAME.elf` on the
+2. Build as usual (`.\build.ps1`). Every file in `userspace/programs/` becomes `NAME.elf` on the
    RAM disk.
 3. In the OS, type `NAME`.
 
-The C library (`user/include`, `user/lib`) has:
+The C library (`userspace/include`, `userspace/lib`) has:
 
 * `stdio.h`: `printf`, `snprintf`, `sprintf`, `puts`, `putchar`, `getchar`, `readline`
   (formats `%d %u %x %p %c %s`, widths and zero padding; no floating point)
@@ -146,7 +146,7 @@ Programs are compiled with `-mgeneral-regs-only`: no `float`/`double` yet.
 
 ## How it works
 
-* **Memory.** Programs are static ELF executables linked at 4 MiB (`user/user.ld`). Each
+* **Memory.** Programs are static ELF executables linked at 4 MiB (`userspace/user.ld`). Each
   program has the whole lower half of its own address space (128 TiB): its segments, its
   heap after them (grown by `sbrk`, as far as RAM goes) and a 256 KiB stack ending just
   below 128 TiB. The kernel is in the upper half, mapped the same way in every program

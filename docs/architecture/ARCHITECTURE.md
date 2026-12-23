@@ -7,7 +7,7 @@ buildenv/Dockerfile            Build container (cross-gcc, nasm, grub, xorriso)
 Makefile                       Build system (`make help`)
 build.ps1                      Windows one-shot: build + disk + QEMU
 scripts/                       Build and utility scripts
-user/                          User programs (ring 3): crt0, linker script, C library, programs/
+userspace/                          User programs (ring 3): crt0, linker script, C library, programs/
 
 kernel/
   include/                     Public kernel headers
@@ -81,7 +81,7 @@ with the kernel's, so kernel mappings are the same everywhere.
 
 | Virtual address              | What                                                        |
 | ---------------------------- | ----------------------------------------------------------- |
-| `0x0000000000010000`-`0x00007FFFFFFFF000` | The program: code at 4 MiB (`user/user.ld`), heap after it, stack at the top |
+| `0x0000000000010000`-`0x00007FFFFFFFF000` | The program: code at 4 MiB (`userspace/user.ld`), heap after it, stack at the top |
 | `0xFFFF800000000000` (`DIRECT_MAP`) | All of RAM: physical `X` is at `DIRECT_MAP + X` (`phys_to_virt`). The heap, page tables and programs' pages are reached here |
 | `0xFFFFC00000000000` (`MMIO_WINDOW`) | Device registers, uncached (`mmio_map`) |
 | `0xFFFFC08000000000` (`ACPI_WINDOW`) | ACPI tables being scanned (`acpi.c`) |

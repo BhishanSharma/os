@@ -13,7 +13,7 @@
 
 namespace Ladybird {
 
-// The window server's protocol (the OS's user/include/ws.h).
+// The window server's protocol (the OS's userspace/include/ws.h).
 namespace WS {
 
 static constexpr int CREATE = 1, TITLE = 2, RESIZE = 3, RESIZABLE = 4;
@@ -56,7 +56,7 @@ static constexpr long SYS_SHMMAP = 42, SYS_PORT_CREATE = 48, SYS_PORT_SEND = 49,
 
 static long syscall5(long n, long a, long b, long c, long d, long e);
 
-// The clipboard: "ws.clip.<uid>" (user/include/ws.h: struct ws_clipboard).
+// The clipboard: "ws.clip.<uid>" (userspace/include/ws.h: struct ws_clipboard).
 struct Clipboard {
     unsigned volatile seq, len;
     int volatile lock;

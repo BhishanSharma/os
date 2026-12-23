@@ -1,6 +1,6 @@
 #!/bin/sh
 # The Linux side of the benchmark: a stock Alpine "virt" kernel and an
-# initramfs whose only program is bench (user/programs/bench.c built for
+# initramfs whose only program is bench (userspace/programs/bench.c built for
 # Linux, statically, as /init). Run in Docker by tests/bench/run_bench.py:
 #
 #   docker run --rm -v "$PWD":/src alpine:3.20 sh /src/tests/bench/build-linux.sh
@@ -21,7 +21,7 @@ grep '^pkgver' .PKGINFO | sed 's/pkgver = /linux-virt /' > "$OUT/version.txt"
 
 # /init = bench.
 rm -rf /tmp/root && mkdir -p /tmp/root
-gcc -O2 -static -pthread -o /tmp/root/init /src/user/programs/bench.c
+gcc -O2 -static -pthread -o /tmp/root/init /src/userspace/programs/bench.c
 cd /tmp/root
 find . | cpio -o -H newc 2>/dev/null | gzip -9 > "$OUT/initramfs.cpio.gz"
 echo "linux: $(cat "$OUT/version.txt"), initramfs $(wc -c < "$OUT/initramfs.cpio.gz") bytes"

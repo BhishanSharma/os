@@ -44,7 +44,7 @@ window server reads when it starts.
 Describe the window once as a tree of components, then change their state;
 the toolkit redraws only what changed (a table only the rows whose text
 changed) and lays everything out for you, at any size and in Dark mode. Like
-React: state in, minimal redraw out. Problem Report (`user/programs/crashrep.c`)
+React: state in, minimal redraw out. Problem Report (`userspace/programs/crashrep.c`)
 and Activity Monitor (`apps/activity/main.c`) are built this way.
 
 ```c
@@ -186,7 +186,7 @@ Files: `open`, `read`, `write`, `close` (saved at close), `stat`, `listdir`,
 `spawn("textedit", argv, 0)` opens another app. Threads: `thread_create`,
 `mutex_lock`. Network: `resolve`, `net_connect`, `net_send`, `net_recv`.
 Sound: `sound_open`, `sound_write` (`apps/music` shows how). The comments in
-`user/include/os.h` explain each one; `docs/guides/USERSPACE.md` covers more.
+`userspace/include/os.h` explain each one; `docs/guides/USERSPACE.md` covers more.
 
 `printf` writes to the text console (and the serial port): use it for
 debug output, which shows up in the test logs.
@@ -200,7 +200,7 @@ debug output, which shows up in the test logs.
   - The C library covers what ports usually need: `string.h`, `stdio.h`
     (`printf` with `%f`, `sscanf`), `stdlib.h` (`strtod`, `qsort`,
     `posix_memalign`), `math.h`, `time.h`, `errno.h`, `inttypes.h`.
-  - Look in `user/include` for what exists.
+  - Look in `userspace/include` for what exists.
 - **Multiply sizes by `S`** (`ui_scale()`), so the app looks right on a
   1080p laptop and on a 4K screen.
 - **Lay out from `win.c.w` and `win.c.h`**, not from the size you asked for:
@@ -239,7 +239,7 @@ your change.
 | `apps/*/` | the desktop apps (Files is `finder`) |
 | `apps/finder/main.c` | which app opens which file (`pictures`, `movies`, `songs`, `texts`) |
 | `apps/video/` | Videos: MPEG-1 by pl_mpeg, everything else by FFmpeg (`ff.c`; LGPL, built by `scripts/build-ffmpeg.sh` from the source in the build image) |
-| `user/programs/` | command-line programs and the system's own: `windowserver`, `loginwindow`, `shell`, `launchd` |
-| `user/lib/ui.c`, `user/include/ui.h` | drawing and windows |
-| `user/include/ws.h` | how a window talks to the window server |
+| `userspace/programs/` | command-line programs and the system's own: `windowserver`, `loginwindow`, `shell`, `launchd` |
+| `userspace/lib/ui.c`, `userspace/include/ui.h` | drawing and windows |
+| `userspace/include/ws.h` | how a window talks to the window server |
 | `src/` | the kernel |

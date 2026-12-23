@@ -15,7 +15,7 @@ and the big kernel lock still covers most of the kernel.
 Stage 7 is done, lean: `windowserver` (or `desktop`) composites shared-memory
 windows, redrawing only damaged rectangles, with a menu bar (the Terminal OS
 menu, the app's name, a clock), a Dock (Terminal, Files, About), and windows
-that can be dragged, closed and minimised; Windows+Q leaves. `user/lib/ui.c` has
+that can be dragged, closed and minimised; Windows+Q leaves. `userspace/lib/ui.c` has
 the drawing and widgets (button, text field, list). Terminal runs `shell -t`
 over pipes (Ctrl+C interrupts its programs); Files browses folders and opens
 pictures in `view`, videos in `video` (both draw in a window on the desktop)
@@ -205,7 +205,7 @@ laptop check, and a commit. Every stage adds its own system test to
 * `task` = thread; `process_t` shared by threads (refcount). `thread_create(fn,
   arg, stack)`, `thread_exit`, `thread_join`; FS base register for TLS.
 * `futex_wait(addr, val)` / `futex_wake(addr, n)`; user `mutex`/`cond` in
-  `user/lib/thread.c`.
+  `userspace/lib/thread.c`.
 * Kernel `mutex_t` that sleeps (task blocks, BKL released). The FAT32/VFS
   layer gets one; NVMe goes back to waiting with `cpu_wait` (undo the stage-0
   spin). Network stack and sound get one each.
@@ -223,7 +223,7 @@ laptop check, and a commit. Every stage adds its own system test to
   memory object (stage 1).
 * Bootstrap: `port_register(name)` / `port_lookup(name)` (a kernel name
   service; launchd takes it over in stage 6).
-* User library `user/lib/ipc.c` with a request/reply helper.
+* User library `userspace/lib/ipc.c` with a request/reply helper.
 * Test `ports`: an echo server program, 1000 round trips, a 1 MiB message.
 
 ## 4. BSD layer
@@ -251,7 +251,7 @@ laptop check, and a commit. Every stage adds its own system test to
 
 ## 6. launchd
 
-* `user/programs/launchd.c` is pid 1: reads `/SYS/LAUNCHD.CFG` (`name
+* `userspace/programs/launchd.c` is pid 1: reads `/SYS/LAUNCHD.CFG` (`name
   program args keepalive`), starts services, restarts them when they die,
   owns the bootstrap name service (ports).
 * `login` becomes a user program (auth via a `users` syscall); it starts the
@@ -268,7 +268,7 @@ laptop check, and a commit. Every stage adds its own system test to
 * Clients: `window_create(w, h)` via a port -> a shared memory surface
   (stage 1); `window_damage(rect)`; input events back on the client's port.
   Compositing: back-to-front, damaged rectangles only, a cursor.
-* `user/lib/ui.c` (AppKit-lite): window, label, button, text field, list,
+* `userspace/lib/ui.c` (AppKit-lite): window, label, button, text field, list,
   menu; the 8x16 font scaled.
 * Shell surfaces: menu bar (app menu, clock, battery, Wi-Fi), Dock (app
   icons), window drag/close/minimise.

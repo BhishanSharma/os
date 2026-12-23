@@ -1,6 +1,6 @@
 # The Terminal OS toolchain (C, C++, mlibc)
 
-Besides the small built-in C library in `user/lib`, programs can be built with
+Besides the small built-in C library in `userspace/lib`, programs can be built with
 a full toolchain: **GCC 15.2** and **binutils 2.45** for the target
 `x86_64-pc-terminalos`, with **mlibc 7.0** as the C library and **libstdc++**.
 That gives standard C and C++ (C++23): iostream, exceptions, `std::thread`,

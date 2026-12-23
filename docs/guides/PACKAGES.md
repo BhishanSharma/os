@@ -66,7 +66,7 @@ Build the package (in Docker, like the OS):
 
 (or `make tapp SRC=examples/hello` inside the build container). The `.c`
 files are compiled and linked exactly like the built-in apps, against
-`user/include` and `user/lib` (the SDK: `ui.h`, `view.h`, `os.h`, `stdio.h`,
+`userspace/include` and `userspace/lib` (the SDK: `ui.h`, `view.h`, `os.h`, `stdio.h`,
 `image.h`...). Any other files in the folder (pictures, data) go into the
 package too and are installed next to the program; the program finds them in
 its own folder (`~/Apps/ID/`).
@@ -90,12 +90,12 @@ that is an ELF file, nothing outside the app's folder) and installs at most
 
 ## How it fits together
 
-- `user/programs/tapp.c`: the installer (window and commands).
+- `userspace/programs/tapp.c`: the installer (window and commands).
 - `apps/finder`: Files opens `.tapp` files with `tapp`.
-- `user/programs/windowserver/`: the Dock lists the built-in apps
+- `userspace/programs/windowserver/`: the Dock lists the built-in apps
   (`DOCK.CFG`) and then `~/Apps/*/app.cfg`; `tapp` sends it `WS_APPS` after
   installing or removing, and it reads them again.
-- `user/lib/ui.c`: `ui_icon` draws a picture file when the icon name is a
+- `userspace/lib/ui.c`: `ui_icon` draws a picture file when the icon name is a
   path (`icon.png`).
 - The sandbox: the window server calls `sandbox(SANDBOX_NEXT, folders,
   network)` before it starts an installed app; the kernel keeps it in the
