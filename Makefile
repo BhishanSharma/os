@@ -439,11 +439,11 @@ $(KERNEL_ISO): $(KERNEL_BIN) $(RAMDISK_GZ) $(ISO_SRC)/boot/grub/grub.cfg
 # The loader is a UEFI program (PE/COFF), so MinGW builds it, not the ELF
 # cross compiler. terminalos.img is what goes on a USB stick (written raw).
 
-$(LOADER_EFI): $(wildcard loader/*.c loader/*.h)
+$(LOADER_EFI): $(wildcard boot/uefi/*.c boot/uefi/*.h)
 	@mkdir -p $(dir $@)
 	$(LOADER_CC) -std=gnu11 -O2 -ffreestanding -fno-stack-protector -fno-stack-check -mno-stack-arg-probe \
 	    -mno-red-zone -mgeneral-regs-only -fshort-wchar -Wall -Wextra -nostdlib \
-	    -Wl,--subsystem,10 -Wl,-e,efi_main -o $@ loader/main.c loader/inflate.c
+	    -Wl,--subsystem,10 -Wl,-e,efi_main -o $@ boot/uefi/main.c boot/uefi/inflate.c
 
 $(USB_IMG): $(LOADER_EFI) $(KERNEL_BIN) $(RAMDISK_GZ) scripts/mkusbimg.sh
 	@mkdir -p $(dir $@)
