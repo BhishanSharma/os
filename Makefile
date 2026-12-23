@@ -23,11 +23,11 @@ QEMU  ?= qemu-system-x86_64
 OVMF  ?= C:/Program Files/qemu/share/edk2-x86_64-code.fd
 
 # ---- Layout ---------------------------------------------------------------
-SRC_KERNEL := src/impl/kernel
-SRC_X86    := src/impl/x86_64
+SRC_KERNEL := kernel/core
+SRC_X86    := kernel/arch/x86_64
 
 # Include directories used by both C and C++ code.
-INCLUDES   := src/intf src/intf/lib third_party/uacpi/include
+INCLUDES   := kernel/include kernel/include/lib third_party/uacpi/include
 
 BEARSSL_DIR ?= /root/bearssl
 BEARSSL_BUILD = $(BUILD)/bearssl
@@ -66,7 +66,7 @@ RAMDISK_SIZE = $(if $(LADYBIRD),$(shell echo $$(($(RAMDISK_MB) + $(LADYBIRD_MB))
 # user/lib. Every user/programs/NAME.c becomes NAME.elf on the RAM disk; typing
 # NAME in the shell runs it.
 USER_BUILD  := $(BUILD)/user
-USER_CFLAGS := -c -I user/include -I src/intf \
+USER_CFLAGS := -c -I user/include -I kernel/include \
                -ffreestanding -fno-builtin -fno-tree-loop-distribute-patterns \
                -fno-pie -fno-stack-protector -mgeneral-regs-only \
                -fno-asynchronous-unwind-tables -O2 -Wall -Wextra -Wno-unused-parameter
@@ -514,7 +514,7 @@ test-net: ## Unit-test the IP/ICMP/ARP code on the host with a simulated gateway
 	gcc -g -O1 -Wall -Wextra -Wno-unused-parameter \
 	    -fsanitize=address,undefined \
 	    -DNET_HOST_TEST \
-	    -I src/intf \
+	    -I kernel/include \
 	    tests/net_host_test.c \
 	    $(SRC_X86)/net/net.c $(SRC_X86)/net/tcp.c \
 	    -o $(BUILD)/test/net_host_test
@@ -522,20 +522,20 @@ test-net: ## Unit-test the IP/ICMP/ARP code on the host with a simulated gateway
 
 test-tcp: ## Unit-test TCP on the host against a simulated peer (loss, reordering)
 	mkdir -p $(BUILD)/test
-	gcc -g -O1 -Wall -Wno-unused-function -fsanitize=address,undefined -I src/intf \
+	gcc -g -O1 -Wall -Wno-unused-function -fsanitize=address,undefined -I kernel/include \
 	    tests/tcp_host_test.c $(SRC_X86)/net/tcp.c -o $(BUILD)/test/tcp_host_test
 	$(NOASLR) $(BUILD)/test/tcp_host_test
 
 test-wpa: ## Unit-test the WPA2 handshake on the host (IEEE/RFC vectors, simulated AP)
 	mkdir -p $(BUILD)/test
 	$(MAKE) -C $(BEARSSL_DIR) -s lib >/dev/null      # a host build of BearSSL
-	gcc -g -O1 -Wall -I src/intf -I $(BEARSSL_DIR)/inc tests/wpa_host_test.c $(SRC_X86)/net/wpa.c \
+	gcc -g -O1 -Wall -I kernel/include -I $(BEARSSL_DIR)/inc tests/wpa_host_test.c $(SRC_X86)/net/wpa.c \
 	    $(BEARSSL_DIR)/build/libbearssl.a -o $(BUILD)/test/wpa_host_test
 	$(NOASLR) $(BUILD)/test/wpa_host_test
 
 test-ext2: ## Unit-test the ext2/ext3 driver on the host; e2fsck checks what it wrote
 	mkdir -p $(BUILD)/test
-	gcc -g -O1 -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -I src/intf \
+	gcc -g -O1 -Wall -Wextra -Wno-unused-parameter -fsanitize=address,undefined -I kernel/include \
 	    tests/ext2_host_test.c $(SRC_X86)/drivers/ext2.c -o $(BUILD)/test/ext2_host_test
 	$(NOASLR) $(BUILD)/test/ext2_host_test
 
