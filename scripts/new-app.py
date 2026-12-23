@@ -5,7 +5,7 @@ and an app.cfg that puts it in the Dock.
     python scripts/new-app.py clock "Clock"        (name, then the title)
 
 Then build (.\\build.ps1, or make in Docker) and click its Dock icon. Read
-docs/APPS.md for the drawing and event calls.
+docs/guides/APPS.md for the drawing and event calls.
 """
 import os
 import re
@@ -76,7 +76,7 @@ int main(void) {
 }
 '''
 
-APP_CFG = """# __TITLE__ (see docs/APPS.md)
+APP_CFG = """# __TITLE__ (see docs/guides/APPS.md)
 name = __TITLE__
 # An icon in ICONS.BIN: put an icon.png in this folder and use "__NAME__"
 # (then run python scripts/gen-icons.py), or use one of third_party/icons.
@@ -113,7 +113,7 @@ def main():
         f.write(fill(MAIN_C))
     with open(os.path.join(folder, "app.cfg"), "w", newline="\n") as f:
         f.write(fill(APP_CFG))
-    print("Made desktop/apps/%s/ (main.c, app.cfg). Build and it is in the Dock; the guide is docs/APPS.md." % name)
+    print("Made desktop/apps/%s/ (main.c, app.cfg). Build and it is in the Dock; the guide is docs/guides/APPS.md." % name)
 
 
 if __name__ == "__main__":
