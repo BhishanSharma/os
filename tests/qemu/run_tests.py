@@ -994,14 +994,15 @@ def test_gui():
 
 
 def test_apps():
-    """Every app in apps/ starts without crashing, and ends at Log Out."""
+    """Every app in desktop/apps/ starts without crashing, and ends at Log Out."""
     m = Machine("apps", usb_stick())
     try:
         login(m)
         start = len(m.text())
-        # Every app in apps/ (Terminal last: the front window for the keys below).
-        apps = sorted(n for n in os.listdir(os.path.join(ROOT, "apps"))
-                      if os.path.isfile(os.path.join(ROOT, "apps", n, "app.cfg")) and n != "terminal")
+        # Every app in desktop/apps/ (Terminal last: the front window for the keys below).
+        apps_dir = os.path.join(ROOT, "desktop", "apps")
+        apps = sorted(n for n in os.listdir(apps_dir)
+                      if os.path.isfile(os.path.join(apps_dir, n, "app.cfg")) and n != "terminal")
         m.type("windowserver " + " ".join(apps + ["terminal"]))
         m.expect(r"windowserver: \d+x\d+", 30)
         time.sleep(6)

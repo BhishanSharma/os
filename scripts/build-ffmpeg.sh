@@ -1,6 +1,6 @@
 #!/bin/sh
 # build-ffmpeg.sh SRC OUT - build FFmpeg's decoders for Terminal OS programs
-# (the video player, apps/video/ff.c) into OUT/lib and OUT/include.
+# (the video player, desktop/apps/video/ff.c) into OUT/lib and OUT/include.
 #
 # Only what playing needs: the MP4/MOV, Matroska/WebM, AVI, MP3, AAC, FLAC,
 # Ogg and WAV readers and the H.264, HEVC, MPEG-4, VP8, VP9, AAC, MP3, MP2,

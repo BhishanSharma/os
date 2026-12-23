@@ -43,7 +43,7 @@ ISO_STAGE  := $(BUILD)/iso
 KERNEL_BIN := $(DIST)/kernel.bin
 KERNEL_ISO := $(DIST)/kernel.iso
 
-# Terminal OS's own UEFI boot loader (loader/), and the USB stick image.
+# Terminal OS's own UEFI boot loader (boot/uefi/), and the USB stick image.
 LOADER_EFI := $(BUILD)/loader/TERMOS.EFI
 USB_IMG    := $(DIST)/terminalos.img
 LOADER_CC  := x86_64-w64-mingw32-gcc
@@ -79,11 +79,12 @@ prog_dirs    := $(notdir $(patsubst %/,%,$(wildcard user/programs/*/)))
 USER_ELFS    += $(addprefix $(USER_BUILD)/,$(addsuffix .elf,$(prog_dirs)))
 prog_objs     = $(patsubst user/programs/$(1)/%.c,$(USER_BUILD)/programs/$(1)/%.o,$(wildcard user/programs/$(1)/*.c))
 
-# Apps: every folder apps/NAME/ with an app.cfg. All its .c files link into
-# NAME.elf, and app.cfg puts it in the Dock (DOCK.CFG). See docs/APPS.md.
-app_names    := $(patsubst apps/%/app.cfg,%,$(wildcard apps/*/app.cfg))
+# Apps: every folder desktop/apps/NAME/ with an app.cfg. All its .c files
+# link into NAME.elf, and app.cfg puts it in the Dock (DOCK.CFG).
+# See docs/APPS.md.
+app_names    := $(patsubst desktop/apps/%/app.cfg,%,$(wildcard desktop/apps/*/app.cfg))
 APP_ELFS     := $(addprefix $(USER_BUILD)/,$(addsuffix .elf,$(app_names)))
-app_objs      = $(patsubst apps/$(1)/%.c,$(USER_BUILD)/apps/$(1)/%.o,$(wildcard apps/$(1)/*.c))
+app_objs      = $(patsubst desktop/apps/$(1)/%.c,$(USER_BUILD)/apps/$(1)/%.o,$(wildcard desktop/apps/$(1)/*.c))
 
 # Ports: every folder ports/NAME/ is a program for the full toolchain (mlibc,
 # C++; toolchain/, image myos-toolchain). Its .c and .cpp files link into
@@ -291,13 +292,13 @@ $(KERNEL_BIN): $(objects) $(BEARSSL_LIB) $(LINKER_LD)
 # ---- ISO ------------------------------------------------------------------
 
 $(RAMDISK_GZ): scripts/mkramdisk.sh scripts/mkdock.sh $(wildcard $(RAMDISK_DIR)/*) $(USER_ELFS) $(APP_ELFS) $(PORT_ELFS) $(DYN_LIBS) $(PORTS_BIN) \
-               $(wildcard apps/*/app.cfg) $(THIS_MAKEFILE) $(if $(LADYBIRD),$(LADYBIRD)/bin/Ladybird)
+               $(wildcard desktop/apps/*/app.cfg) $(THIS_MAKEFILE) $(if $(LADYBIRD),$(LADYBIRD)/bin/Ladybird)
 	rm -rf $(RAMDISK_STAGE)
 	mkdir -p $(RAMDISK_STAGE)
 	cp $(RAMDISK_DIR)/* $(USER_ELFS) $(APP_ELFS) $(PORT_ELFS) $(RAMDISK_STAGE)/
 	# With Ladybird the Dock gets the Browser too, after Terminal. (No apps
 	# at all means mkdock.sh failed, e.g. a CRLF copy of it: stop here.)
-	sh scripts/mkdock.sh apps > $(RAMDISK_STAGE)/DOCK.APPS
+	sh scripts/mkdock.sh desktop/apps > $(RAMDISK_STAGE)/DOCK.APPS
 	@test -s $(RAMDISK_STAGE)/DOCK.APPS || { echo "scripts/mkdock.sh found no apps for the Dock" >&2; exit 1; }
 	{ cat $(RAMDISK_STAGE)/DOCK.APPS; $(if $(LADYBIRD),echo "2.5|Pointer|/ladybird/bin/Ladybird|browser|2F6FDE";) } | \
 	    sort -t '|' -k1,1n > $(RAMDISK_STAGE)/DOCK.CFG
@@ -368,7 +369,7 @@ endef
 $(foreach p,$(prog_dirs),$(eval $(call PROG_RULE,$(p))))
 
 # An app's files: its own folder is on the include path (its headers).
-$(USER_BUILD)/apps/%.o: apps/%.c
+$(USER_BUILD)/apps/%.o: desktop/apps/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(USER_CFLAGS) -I $(dir $<) -MMD -MP $< -o $@
 

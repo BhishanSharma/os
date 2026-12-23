@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start a new desktop app: apps/NAME/ with a main.c that opens a window,
+"""Start a new desktop app: desktop/apps/NAME/ with a main.c that opens a window,
 and an app.cfg that puts it in the Dock.
 
     python scripts/new-app.py clock "Clock"        (name, then the title)
@@ -97,13 +97,13 @@ def main():
         sys.exit("The name is the program's file name: 1-8 lower-case letters or digits, starting with a letter.")
     if os.path.exists(os.path.join(ROOT, "user", "programs", name + ".c")):
         sys.exit("There is already a program called %s (user/programs/%s.c)." % (name, name))
-    folder = os.path.join(ROOT, "apps", name)
+    folder = os.path.join(ROOT, "desktop", "apps", name)
     if os.path.exists(folder):
-        sys.exit("apps/%s exists already." % name)
+        sys.exit("desktop/apps/%s exists already." % name)
     if '"' in title or "\\" in title or "|" in title:
         sys.exit('The title cannot contain " \\ or |.')
     docks = []
-    for cfg in (os.path.join(ROOT, "apps", a, "app.cfg") for a in os.listdir(os.path.join(ROOT, "apps"))):
+    for cfg in (os.path.join(ROOT, "desktop", "apps", a, "app.cfg") for a in os.listdir(os.path.join(ROOT, "desktop", "apps"))):
         if os.path.isfile(cfg):
             docks += [int(m) for m in re.findall(r"^\s*dock\s*=\s*(\d+)", open(cfg).read(), re.M)]
     os.makedirs(folder)
@@ -113,7 +113,7 @@ def main():
         f.write(fill(MAIN_C))
     with open(os.path.join(folder, "app.cfg"), "w", newline="\n") as f:
         f.write(fill(APP_CFG))
-    print("Made apps/%s/ (main.c, app.cfg). Build and it is in the Dock; the guide is docs/APPS.md." % name)
+    print("Made desktop/apps/%s/ (main.c, app.cfg). Build and it is in the Dock; the guide is docs/APPS.md." % name)
 
 
 if __name__ == "__main__":
