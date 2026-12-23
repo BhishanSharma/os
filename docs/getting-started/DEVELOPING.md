@@ -122,7 +122,7 @@ else if (strncmp(line, "hello ", 6) == 0)
 }
 ```
 
-Then add it to `cmd_help()` and to `docs/SHELL.md`. (Commands are a hand-written
+Then add it to `cmd_help()` and to `docs/guides/SHELL.md`. (Commands are a hand-written
 `if/else` chain today; converting them to a `{name, help, fn}` table is a good first refactor.)
 
 ### Add a driver

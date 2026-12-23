@@ -186,7 +186,7 @@ Files: `open`, `read`, `write`, `close` (saved at close), `stat`, `listdir`,
 `spawn("textedit", argv, 0)` opens another app. Threads: `thread_create`,
 `mutex_lock`. Network: `resolve`, `net_connect`, `net_send`, `net_recv`.
 Sound: `sound_open`, `sound_write` (`apps/music` shows how). The comments in
-`user/include/os.h` explain each one; `docs/USERSPACE.md` covers more.
+`user/include/os.h` explain each one; `docs/guides/USERSPACE.md` covers more.
 
 `printf` writes to the text console (and the serial port): use it for
 debug output, which shows up in the test logs.

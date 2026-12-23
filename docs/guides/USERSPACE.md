@@ -150,7 +150,7 @@ Programs are compiled with `-mgeneral-regs-only`: no `float`/`double` yet.
   program has the whole lower half of its own address space (128 TiB): its segments, its
   heap after them (grown by `sbrk`, as far as RAM goes) and a 256 KiB stack ending just
   below 128 TiB. The kernel is in the upper half, mapped the same way in every program
-  (`paging_create_address_space`, docs/ARCHITECTURE.md). Only the program's pages have the
+  (`paging_create_address_space`, docs/architecture/ARCHITECTURE.md). Only the program's pages have the
   *user* bit; the first 64 KiB stay unmapped, so a null pointer faults. When a program ends,
   its page tables and pages are freed.
 * **Tasks and scheduling** (`sys/task.c`). Every program is a task with its own kernel

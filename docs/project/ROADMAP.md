@@ -41,7 +41,7 @@ login that starts the desktop as the user; Log Out returns to it, and the
 user name `>console` gives the text login (the tests use it).
 
 Stage 8 is done, in a different shape from the sketch below: a bundle is a
-`.tapp` package (`make tapp SRC=folder`, docs/PACKAGES.md) that `tapp
+`.tapp` package (`make tapp SRC=folder`, docs/guides/PACKAGES.md) that `tapp
 install` unpacks into the user's own `~/Apps/ID/` (`app.cfg`, the program,
 `icon.png`); the window server lists those after the built-in apps, reloads
 on WS_APPS, and `windowserver ID` opens one. System test: `bundle`. Cut: no
@@ -79,7 +79,7 @@ menu's Shut Down and `shutdown` do).
 
 Stage 10's sandbox is done, lean: installed apps (`~/Apps/ID`) run with
 their own folder and the home folders their app.cfg names (`files =`), the
-network only with `network = yes` (docs/PACKAGES.md). The kernel keeps the
+network only with `network = yes` (docs/guides/PACKAGES.md). The kernel keeps the
 sandbox per process (inherited, never widened), the VFS asks it about every
 path, the network calls check it. Cuts: ports (Mach IPC) and shared memory
 are not limited; built-in apps are not sandboxed; a settings app for it.
@@ -100,7 +100,7 @@ recipes (a checked source, a build function) for Lua, SQLite and bash, built
 before the OS and put on the RAM disk; the Terminal window runs its shell on
 a pseudo-terminal with termios (raw mode, Ctrl+C, the window size) and draws
 a VT100 screen, so bash's readline and full-screen programs work
-(docs/TOOLCHAIN.md). Since then: ncurses, nano and Vim, and job control
+(docs/toolchain/TOOLCHAIN.md). Since then: ncurses, nano and Vim, and job control
 (process groups and sessions, SIGTSTP/SIGSTOP/SIGCONT, `waitpid` with
 WUNTRACED and WCONTINUED, the terminal's foreground group): bash's Ctrl+Z,
 `jobs`, `fg` and `bg` work. Cuts: no SIGTTIN for a background job that reads
@@ -148,7 +148,7 @@ core 0's did). Cuts: no port multipliers, CD/DVD or 4Kn disks; no
 AMD P-states (CPPC); no tickless idle (the 1 ms tick still wakes each core).
 
 Performance, measured against Linux on the same virtual machine
-(`tests/bench`, docs/PERFORMANCE.md): `wait()` is woken by its child's end
+(`tests/bench`, docs/systems/PERFORMANCE.md): `wait()` is woken by its child's end
 (it slept 10-20 ms between looks); system calls by SYSCALL/SYSRET; each
 core's data behind GS (SWAPGS at every way in and out of ring 3), so
 `cpu_index()` is one load, not an RDTSCP; `rep movsq`/`rep stosq` copies in the

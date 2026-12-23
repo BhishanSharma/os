@@ -21,7 +21,7 @@ move to the "Fixed" section below so you can see what changed and where.
    retpolines or IBRS, no LFENCE after the conditional SWAPGS of the entry stubs
    (core/percpu.inc), no buffer clearing on the way out. On a CPU that is
    vulnerable a program can read kernel memory. Linux pays 30-40 ns per system
-   call for these on this laptop (docs/PERFORMANCE.md: its `mitigations=off`
+   call for these on this laptop (docs/systems/PERFORMANCE.md: its `mitigations=off`
    run); compare with that column.
 6. **Host unit tests under Docker Desktop:** AddressSanitizer can die at start ("DEADLYSIGNAL"
    over and over) under 32-bit mmap randomisation. `setarch -R` (the Makefile's NOASLR)
@@ -31,7 +31,7 @@ move to the "Fixed" section below so you can see what changed and where.
 
 ### wait() slept between looks; the clock fell behind (fixed)
 
-Found by the benchmark (docs/PERFORMANCE.md). `wait_for` slept 10 ms and
+Found by the benchmark (docs/systems/PERFORMANCE.md). `wait_for` slept 10 ms and
 `sys_wait(-1)` 20 ms between looks at the child, so every `fork`+`wait` took
 10-20 ms (every shell command, every pipeline): a child's end now wakes its
 waiters (`task_ended_chan`, `task_child_chan`). `timer_ms()` counted timer
@@ -69,7 +69,7 @@ finish and end the program with exit code 139.
 
 ### Networking stopped at ICMP (fixed)
 
-DHCP, DNS, TCP, HTTP and HTTPS (BearSSL) now work; see [NETWORKING.md](NETWORKING.md).
+DHCP, DNS, TCP, HTTP and HTTPS (BearSSL) now work; see [NETWORKING.md](../systems/NETWORKING.md).
 
 ### NIC receive ring and missing transmit path (fixed)
 
