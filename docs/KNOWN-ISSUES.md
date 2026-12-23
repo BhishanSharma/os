@@ -37,7 +37,11 @@ Found by the benchmark (docs/PERFORMANCE.md). `wait_for` slept 10 ms and
 waiters (`task_ended_chan`, `task_child_chan`). `timer_ms()` counted timer
 interrupts, which a hypervisor delivers late or merges: under WHPX the clock
 ran 30% slow, and so did every timeout. It now comes from the TSC. The
-kernel's and the C library's `memcpy`/`memset` were byte loops.
+kernel's and the C library's `memcpy`/`memset` were byte loops. And the
+window server took the notification ring only in its first round of the main
+loop, ignoring what was there: an app it opened at its start (`windowserver
+notify:Hello`) and that posted at once lost its notification once `exec` got
+fast; it takes the ring before it opens any app now.
 
 ### SMAP, and kernel mappings on other cores (fixed)
 

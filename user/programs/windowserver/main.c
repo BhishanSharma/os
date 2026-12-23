@@ -3729,6 +3729,7 @@ int main(int argc, char **argv) {
            kernel_cursor ? ", pointer drawn by the kernel" : "");
     mouse_x = W / 2;
     mouse_y = H / 2;
+    check_notes();                                     /* the ring before any app runs: what they post is seen */
     thread_create(serve, &port);
     for (int k = 1; k < n_painters; k++) thread_create(painter, (void *)(long)k);
     for (int i = 1; i < argc; i++) {                   /* apps to open: from the Dock, or any program */

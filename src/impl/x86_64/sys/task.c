@@ -67,6 +67,7 @@ static task_t *alloc_task(const char *name) {
         t->root = paging_kernel_root();
         t->start_tick = get_tick();
         t->running_on = -1;
+        t->wake_cpu = -1;
         t->bkl_depth = 1;                   /* a new task starts inside the kernel */
         memcpy(t->fpu, fpu_template, sizeof(t->fpu));
         return t;
@@ -97,15 +98,39 @@ static int alloc_stack(task_t *t) {
 
 static volatile int freezing;
 
+static inline uint64_t tsc_read(void) {
+    uint32_t lo, hi;
+    __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi));
+    return (uint64_t)hi << 32 | lo;
+}
+
+/* A task a busy core has just woken (or made) is that core's for AFFINE_US:
+ * the waker usually blocks right away (the other end of a pipe, fork then
+ * wait) and then runs it itself, its caches warm, instead of the two
+ * bouncing between cores. A waker that goes on running gives it up after
+ * that (Linux's affine, "sync" wake-ups). Only polling idle cores wait. */
+#define AFFINE_US 20
+static uint64_t affine_cycles;
+
+static int affine_wait(const task_t *t, int me) {
+    if (t->wake_cpu < 0 || t->wake_cpu == me) return 0;
+    task_t *w = cur[t->wake_cpu];
+    if (!w || w->is_idle) return 0;
+    if (!affine_cycles) affine_cycles = timer_tsc_khz() * AFFINE_US / 1000;
+    return tsc_read() - t->wake_tsc < affine_cycles;
+}
+
 /* Without the lock (a peek: schedule() looks again under it): a task this
- * core could run, or a sleeper whose time has come. */
-static int work_for(int me) {
+ * core could run, or a sleeper whose time has come. `polling`: an idle
+ * core's look while it polls (it leaves a just-woken task to its waker). */
+static int look_for_work(int me, int polling) {
     uint32_t now = timer_ms();
     for (int i = 0, n = task_hi; i < n; i++) {
         task_t *t = &tasks[i];
         int s = *(volatile task_state_t *)&t->state;
         if (s == TASK_READY) {
             if (t == cur[me] || t->is_idle || t->running_on >= 0 || (t->frozen && freezing)) continue;
+            if (polling && affine_wait(t, me)) continue;
             if (t->is_user || t->pinned == me) return 1;
         } else if ((s == TASK_SLEEPING || (s == TASK_BLOCKED && t->has_deadline)) &&
                    (int32_t)(now - t->wake_tick) >= 0) {
@@ -115,18 +140,116 @@ static int work_for(int me) {
     return 0;
 }
 
-/* An idle core waits outside the kernel lock and takes it only when there
- * is something to run: it looked for work under the lock at every interrupt
- * (a thousand a second), the cores with programs waiting behind it. The
- * wait is MWAIT in a deep C-state where the CPU has one (drivers/cpupower.h). */
-void task_idle_loop(void) {
+static int work_for(int me) { return look_for_work(me, 0); }
+
+/* ---- Idle cores, and waking them ----------------------------------------
+ * A task that became ready used to wait for an idle core's next timer
+ * interrupt (up to a millisecond), or with every core busy for a slice to
+ * end (up to 50 ms): a frame late, a stutter. Now a core that has just run
+ * out of work looks for more for IDLE_POLL_US first (the other side of a
+ * pipe or a futex usually comes back at once, and no interrupt between cores
+ * is needed: a hypervisor makes those dear), then sleeps; task_woken kicks a
+ * sleeping one awake (a store its MWAIT watches, else an interrupt), and with
+ * none idle the busy cores make room at their next millisecond interrupt
+ * (task_slice_over). As Linux's halt polling and wake-up preemption. */
+#define IDLE_POLL_US 50
+enum { IDLE_NO, IDLE_POLLING, IDLE_ASLEEP };
+static volatile int idle_state[MAX_CPUS];
+static volatile int preempt_wanted;
+static int fast_wakeups = 1;                        /* `sched old`: none of this, to compare */
+
+void task_fast_wakeups(int on) { fast_wakeups = on; }
+int task_fast_wakeups_on(void) { return fast_wakeups; }
+
+/* `t` was made ready (by task_wakeup or task_interrupt): a core for it.
+ * `sync`: the waker is about to block (a pipe's other end, a child's end
+ * waking its parent: task_wakeup_sync), so its core runs `t` next; no
+ * other core is woken for it (that core would only take it away, or find
+ * nothing), and a polling one takes it only after AFFINE_US. */
+static void task_woken(task_t *t, int sync) {
+    int me = cpu_index(), n = smp_cpu_count();
+    if (n < 2 || !fast_wakeups) return;
+    int busy = cur[me] && !cur[me]->is_idle;
+    t->wake_cpu = busy ? me : -1;                   /* (look_for_work: its first go) */
+    t->wake_tsc = tsc_read();
+    if (sync && busy) return;
+    __atomic_thread_fence(__ATOMIC_SEQ_CST);        /* its state before their idle_state: see idle_wait */
+    for (int i = 0; i < n; i++)                     /* one that looks for work takes it */
+        if (i != me && idle_state[i] == IDLE_POLLING && (t->is_user || t->pinned == i)) return;
+    for (int i = 0; i < n; i++)
+        if (i != me && idle_state[i] == IDLE_ASLEEP && (t->is_user || t->pinned == i) &&
+            __sync_bool_compare_and_swap(&idle_state[i], IDLE_ASLEEP, IDLE_NO)) {
+            smp_kick(i);
+            return;
+        }
+    if (!t->is_user || !busy) return;
+    /* No idle core: one running a program makes room now (an interrupt
+     * that switches, as Linux's reschedule IPI), else at its next tick. */
+    preempt_wanted = 1;
+    for (int i = 0; i < n; i++)
+        if (i != me && cur[i] && !cur[i]->is_idle && cur[i]->is_user) {
+            smp_resched(i);
+            return;
+        }
+}
+
+int task_preempt_wanted(void) { return preempt_wanted; }
+
+/* A woken task found no idle core: this busy core makes room for it (-> 1:
+ * its slice ends now). Whoever looks first takes the request. */
+static int take_preempt(int me) {
+    if (!preempt_wanted) return 0;
+    preempt_wanted = 0;
+    if (!work_for(me)) return 0;                    /* (taken meanwhile, or not for this core) */
+    slice_left[me] = 1;                             /* task_preempt switches */
+    return 1;
+}
+
+int task_take_preempt(void) { return take_preempt(cpu_index()); }
+
+/* Outside the kernel lock, until there is work for this core. */
+static void idle_wait(int me, int just_worked) {
+    uint64_t khz = timer_tsc_khz();
+    if (just_worked && khz && fast_wakeups) {
+        idle_state[me] = IDLE_POLLING;
+        uint64_t end = tsc_read() + IDLE_POLL_US * khz / 1000;
+        while (tsc_read() < end) {
+            if (look_for_work(me, 1)) {
+                idle_state[me] = IDLE_NO;
+                return;
+            }
+            __asm__ volatile("pause");
+        }
+    }
     for (;;) {
-        if (!work_for(cpu_index())) {
+        idle_state[me] = IDLE_ASLEEP;
+        __atomic_thread_fence(__ATOMIC_SEQ_CST);    /* (the waker fences too: one of us sees the other) */
+        cpu_idle_arm();                             /* MONITOR before the last look: a kick after it wakes us */
+        __asm__ volatile("cli");
+        if (work_for(me)) {
+            __asm__ volatile("sti");
+            break;
+        }
+        cpu_idle_sleep();                           /* STI; MWAIT or STI; HLT: a kick, or the next tick */
+        if (work_for(me)) break;
+    }
+    idle_state[me] = IDLE_NO;
+}
+
+/* An idle core waits outside the kernel lock and takes it only when there
+ * is something to run. The wait is MWAIT in a deep C-state where the CPU
+ * has one (drivers/cpupower.h). */
+void task_idle_loop(void) {
+    int just_worked = 0;
+    for (;;) {
+        int me = cpu_index();
+        if (!work_for(me)) {
             int depth = bkl_drop();
-            while (!work_for(cpu_index())) cpu_idle_wait();   /* (an interrupt a millisecond) */
+            idle_wait(me, just_worked);
             bkl_take(depth);
         }
         task_yield();
+        just_worked = 1;                            /* (back here after running something, or a look) */
     }
 }
 
@@ -192,6 +315,8 @@ task_t *task_create_user(const char *name, uint64_t root, uint64_t entry, uint64
     *--top = USER_CS;           // cs: user code, RPL 3
     *--top = entry;
     initial_stack(t, top, task_start_user, 0);
+    t->wake_cpu = cur[cpu_index()] && !cur[cpu_index()]->is_idle ? cpu_index() : -1;   /* its maker's core first */
+    t->wake_tsc = tsc_read();
     t->state = TASK_READY;
     irq_restore(flags);
     return t;
@@ -216,6 +341,8 @@ task_t *task_create_frame(const char *name, uint64_t root, const struct exc_fram
     uint8_t *top = (uint8_t *)t->kstack_top - sizeof(struct exc_frame);
     memcpy(top, frame, sizeof(struct exc_frame));
     initial_stack(t, (uint64_t *)top, task_start_frame, 0);
+    t->wake_cpu = cur[cpu_index()] && !cur[cpu_index()]->is_idle ? cpu_index() : -1;   /* its maker's core first */
+    t->wake_tsc = tsc_read();
     t->state = TASK_READY;
     irq_restore(flags);
     return t;
@@ -234,23 +361,29 @@ int task_block(const void *chan, uint32_t timeout_ms) {
     return timed_out ? -1 : 0;
 }
 
-void task_wakeup(const void *chan) {
+static void wakeup(const void *chan, int sync) {
     uint64_t flags = irq_save();
     for (int i = 0; i < task_hi; i++)
         if (tasks[i].state == TASK_BLOCKED && tasks[i].wait_chan == chan) {
             tasks[i].wait_chan = 0;
             tasks[i].state = TASK_READY;
+            task_woken(&tasks[i], sync);
         }
     irq_restore(flags);
 }
+
+void task_wakeup(const void *chan) { wakeup(chan, 0); }
+void task_wakeup_sync(const void *chan) { wakeup(chan, 1); }
 
 void task_interrupt(task_t *t) {
     uint64_t flags = irq_save();
     if (t->state == TASK_BLOCKED) {
         t->wait_chan = 0;
         t->state = TASK_READY;
+        task_woken(t, 0);
     } else if (t->state == TASK_SLEEPING) {
         t->state = TASK_READY;
+        task_woken(t, 0);
     }
     irq_restore(flags);
 }
@@ -355,9 +488,9 @@ void task_exit(int code) {
     task_t *me = task_current();
     me->exit_code = code;
     me->state = TASK_ZOMBIE;
-    task_wakeup(task_ended_chan(me));               /* wait() for this one */
+    task_wakeup_sync(task_ended_chan(me));          /* wait() for this one (this core is about to switch) */
     task_t *parent = task_by_pid(me->parent);
-    if (parent) task_wakeup(task_child_chan(parent));   /* wait() for any child */
+    if (parent) task_wakeup_sync(task_child_chan(parent));   /* wait() for any child */
     paging_switch(paging_kernel_root());
     schedule();
     kpanic("a finished task was scheduled again");
@@ -394,6 +527,7 @@ void task_preempt(void) {
  * the slice goes on, or a new one starts when nobody else wants the core. */
 int task_slice_over(void) {
     int me = cpu_index();
+    if (take_preempt(me)) return 1;                 /* a woken task found no idle core */
     if (slice_left[me] > 1) {
         slice_left[me]--;
         return 0;

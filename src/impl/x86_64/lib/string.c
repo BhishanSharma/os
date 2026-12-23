@@ -196,13 +196,18 @@ int kstr_contains(const char *haystack, const char *needle) {
     return 0; // not found
 }
 
-// REP MOVSB: on every CPU since Ivy Bridge (ERMS, and FSRM since Ice Lake)
-// the microcode moves whole cache lines, tens of bytes a cycle; the byte loop
-// it replaces moved one. Every page copy, pipe, file read and frame goes
-// through here. (The kernel runs with DF clear: every entry does CLD.)
+// REP MOVSQ, then REP MOVSB for the last 0-7 bytes: the CPU's fast-string
+// microcode moves whole cache lines, tens of bytes a cycle, where the byte
+// loop this replaced moved one. Every page copy, pipe, file read and frame
+// goes through here. (MOVSQ rather than all MOVSB: as fast on the hardware,
+// and an emulator such as QEMU's TCG, which repeats string instructions an
+// element at a time, does an eighth of the steps.) DF is clear: every entry
+// does CLD.
 void* memcpy(void* dest, const void* src, size_t n) {
     void* d = dest;
-    __asm__ volatile("rep movsb" : "+D"(d), "+S"(src), "+c"(n) : : "memory");
+    size_t words = n >> 3, rest = n & 7;
+    __asm__ volatile("rep movsq" : "+D"(d), "+S"(src), "+c"(words) : : "memory");
+    __asm__ volatile("rep movsb" : "+D"(d), "+S"(src), "+c"(rest) : : "memory");
     return dest;
 }
 

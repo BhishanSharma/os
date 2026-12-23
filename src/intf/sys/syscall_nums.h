@@ -153,9 +153,10 @@ struct os_pollfd { int fd, events, got; };
 
 /* The clock a program reads itself (as Linux's vDSO): milliseconds since boot
  * = ((rdtsc - tsc_base) * ms_mult) >> 64, the very sum the kernel's timer_ms
- * does. Fixed from boot on. */
+ * does; nanoseconds from tsc_khz (the C library's clock_gettime). Fixed from
+ * boot on. */
 struct os_clock {
-    unsigned long tsc_base, ms_mult;
+    unsigned long tsc_base, ms_mult, tsc_khz;
 };
 
 /* The mouse and the touchpad (System Settings). Speeds 0..100, 50 = normal. */

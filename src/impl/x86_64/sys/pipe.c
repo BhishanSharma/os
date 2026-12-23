@@ -28,9 +28,10 @@ int io_wait(uint64_t gen, uint32_t ms) {
     return io_gen != gen;
 }
 
-/* Wake whoever waits on the pipe, and every poll(). */
+/* Wake whoever waits on the pipe (sync: the other end usually blocks next,
+ * waiting for the answer or for room), and every poll(). */
 static void wake(pipe_t *p) {
-    task_wakeup(p);
+    task_wakeup_sync(p);
     io_event();
 }
 

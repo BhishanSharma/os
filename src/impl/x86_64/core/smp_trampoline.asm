@@ -167,4 +167,51 @@ tlb_ipi_stub:
     SWAPGS_EXIT_IF_USER 8        ; (back to a program: its GS)
     iretq
 
+; ---- Kick (vector 0x43, sys/smp.c): wake an idle core from HLT, or make a
+; busy one let a woken task in. Saved like the timer's: it may switch tasks.
+
+extern kick_ipi_interrupt
+
+global kick_ipi_stub
+kick_ipi_stub:
+    SWAPGS_IF_USER 8
+    call smap_entry
+    push rax
+    push rcx
+    push rdx
+    push rbx
+    push rbp
+    push rsi
+    push rdi
+    push r8
+    push r9
+    push r10
+    push r11
+    push r12
+    push r13
+    push r14
+    push r15
+    mov rdi, [rsp + 15 * 8 + 8]         ; the interrupted CS (RPL 3: a user program)
+    mov rbx, rsp
+    and rsp, -16
+    call kick_ipi_interrupt
+    mov rsp, rbx
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rdi
+    pop rsi
+    pop rbp
+    pop rbx
+    pop rdx
+    pop rcx
+    pop rax
+    SWAPGS_EXIT_IF_USER 8
+    iretq
+
 section .note.GNU-stack noalloc noexec nowrite progbits

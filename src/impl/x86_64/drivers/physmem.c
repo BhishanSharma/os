@@ -79,7 +79,7 @@ int page_owned(uint64_t phys) {
  * gets pages still in the cache, and under a hypervisor pages the host has
  * already backed; the bitmap's next-fit walk gives cold, never-touched ones.
  * The bitmap stays the truth: an entry is only a guess, checked when used. */
-#define HOT_PAGES 512
+#define HOT_PAGES 4096                     /* 16 MiB of them (32 KiB of list) */
 static uint64_t hot[HOT_PAGES];
 static int hot_count;
 

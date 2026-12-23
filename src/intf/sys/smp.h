@@ -24,6 +24,12 @@ int smp_init(int enabled);
 
 int smp_cpu_count(void);
 int cpu_index(void);               /* 0 = the boot core */
+/* Wake core `cpu` if it sleeps in its idle loop (a store its MWAIT watches,
+ * or an interrupt): a task became ready for it (sys/task.c). */
+void smp_kick(int cpu);
+/* Make busy core `cpu` let a woken task in now, not at its next tick (an
+ * interrupt; it switches if task_take_preempt says so). */
+void smp_resched(int cpu);
 
 /* The big kernel lock (no-ops while one core runs). */
 void bkl_enter(void);

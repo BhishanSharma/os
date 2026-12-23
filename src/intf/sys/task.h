@@ -43,6 +43,8 @@ typedef struct task {
     int bkl_depth;            /* its kernel-lock nesting while switched out */
     int sysno;                /* the system call it is in, + 1 (0: none): `bklstat` */
     uint64_t fs_base;         /* user programs: the thread pointer (thread-local storage) */
+    int wake_cpu;             /* the busy core that woke or made it (-1: none): it gets first go */
+    uint64_t wake_tsc;        /* when (sys/task.c look_for_work) */
     uint8_t fpu[512] __attribute__((aligned(16)));   /* x87/SSE registers (fxsave) */
 } task_t;
 
@@ -81,6 +83,16 @@ task_t *task_create_frame(const char *name, uint64_t root, const struct exc_fram
  * lock, and loop: a wake-up is a hint, not a promise. */
 int task_block(const void *chan, uint32_t timeout_ms);
 void task_wakeup(const void *chan);
+/* The same when the caller is about to block (the other end of a pipe): the
+ * woken stay for this core, no other is woken for them (Linux's sync wake-up). */
+void task_wakeup_sync(const void *chan);
+/* 1: a task was woken with no idle core for it; the next millisecond
+ * interrupt on a busy core lets it in (sys/smp.c ap_timer_interrupt). */
+int task_preempt_wanted(void);
+int task_take_preempt(void);       /* -> 1: end this core's slice now (then task_preempt) */
+/* `sched old|new`: idle polling, kicks and wake-up preemption off or on. */
+void task_fast_wakeups(int on);
+int task_fast_wakeups_on(void);
 /* What a waiter for a task's end blocks on: that task (task_ended_chan), or
  * any child of a parent (task_child_chan). task_exit wakes both at once, so a
  * wait() returns when the child ends, not at the waiter's next poll. */

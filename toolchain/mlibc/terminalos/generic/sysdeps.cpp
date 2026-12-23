@@ -949,26 +949,49 @@ int Sysdeps<Dup2>::operator()(int fd, int, int newfd) {
 
 // ---- Time -------------------------------------------------------------------------------
 
+// The time since boot in nanoseconds, read here from the TSC at the rate the
+// kernel gives once (TOS_SYSTEM_CLOCK), as Linux's vDSO: no system call (a
+// browser's event loop asks all the time). A kernel that counts timer
+// interrupts says no; then the milliseconds come from TOS_UPTIME.
+static tos_clock fast_clock;
+static unsigned long fast_ns_mult;           // ns = (tsc * fast_ns_mult) >> 32
+static int fast_clock_mode;                  // 0 not asked, 1 the TSC, -1 the system call
+
+static long long uptime_ns() {
+	if (fast_clock_mode == 0) {
+		int ok = sc(TOS_SYSTEM, TOS_SYSTEM_CLOCK, (long)&fast_clock) == 0 && fast_clock.tsc_khz >= 1000;
+		if (ok)
+			fast_ns_mult = (1000000UL << 32) / fast_clock.tsc_khz;
+		fast_clock_mode = ok ? 1 : -1;
+	}
+	if (fast_clock_mode < 0)
+		return (long long)(unsigned long)sc(TOS_UPTIME) * 1000000;
+	unsigned int lo, hi;
+	__asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi));
+	unsigned long d = ((unsigned long)hi << 32 | lo) - fast_clock.tsc_base;
+	return (long long)(((unsigned __int128)d * fast_ns_mult) >> 32);
+}
+
 int Sysdeps<ClockGet>::operator()(int clock, time_t *secs, long *nanos) {
-	long long ms = (unsigned long)sc(TOS_UPTIME);
+	long long ns = uptime_ns();
 	if (clock == CLOCK_REALTIME || clock == CLOCK_REALTIME_COARSE) {
 		if (boot_epoch_ms < 0) {
 			tos_time t;
 			if (sc(TOS_TIME, (long)&t, 1) < 0)
 				return EIO;
 			long long s = days_from_civil(t.year, t.month, t.day) * 86400 + t.hour * 3600 + t.minute * 60 + t.second;
-			boot_epoch_ms = s * 1000 - ms;
+			boot_epoch_ms = s * 1000 - ns / 1000000;
 		}
-		ms += boot_epoch_ms;
+		ns += boot_epoch_ms * 1000000;
 	}
-	*secs = ms / 1000;
-	*nanos = (ms % 1000) * 1000000;
+	*secs = ns / 1000000000;
+	*nanos = ns % 1000000000;
 	return 0;
 }
 
 int Sysdeps<ClockGetres>::operator()(int, time_t *secs, long *nanos) {
 	*secs = 0;
-	*nanos = 1000000;
+	*nanos = fast_clock_mode > 0 ? 1 : 1000000;
 	return 0;
 }
 

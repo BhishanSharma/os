@@ -17,6 +17,14 @@ void cpupower_init_ap(void);
 
 /* An idle core's wait until the next interrupt (interrupts on during it). */
 void cpu_idle_wait(void);
+/* The same in two halves, so nothing is lost between a last look for work
+ * and the wait: cpu_idle_arm (MONITOR this core's wake line), the look with
+ * interrupts off, then cpu_idle_sleep (STI; MWAIT, or STI; HLT). */
+void cpu_idle_arm(void);
+void cpu_idle_sleep(void);
+/* Wake `cpu` from cpu_idle_sleep by a store to the line its MWAIT watches:
+ * 1 done, 0 it sleeps with HLT (an interrupt has to wake it). */
+int cpu_idle_poke(int cpu);
 
 /* For the boot line: "HWP on (balanced), idle in C6", or why not. */
 const char *cpupower_status(void);

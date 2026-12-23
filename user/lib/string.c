@@ -58,12 +58,16 @@ char *strstr(const char *haystack, const char *needle) {
     return n ? 0 : (char *)haystack;
 }
 
-/* REP MOVSB / REP STOSB: the CPU's fast-string microcode (ERMS) moves whole
- * cache lines, where a byte loop moves one byte a cycle. (The ABI keeps DF
- * clear at every call.) */
+/* REP MOVSQ / STOSQ, then the last 0-7 bytes by MOVSB / STOSB: the CPU's
+ * fast-string microcode moves whole cache lines, where a byte loop moves one
+ * byte a cycle. (Quad words: as fast on the hardware, and an emulator that
+ * repeats string instructions an element at a time, QEMU's TCG, does an
+ * eighth of the steps.) The ABI keeps DF clear at every call. */
 void *memcpy(void *dst, const void *src, size_t n) {
     void *d = dst;
-    __asm__ volatile("rep movsb" : "+D"(d), "+S"(src), "+c"(n) : : "memory");
+    size_t words = n >> 3, rest = n & 7;
+    __asm__ volatile("rep movsq" : "+D"(d), "+S"(src), "+c"(words) : : "memory");
+    __asm__ volatile("rep movsb" : "+D"(d), "+S"(src), "+c"(rest) : : "memory");
     return dst;
 }
 
@@ -77,7 +81,10 @@ void *memmove(void *dst, const void *src, size_t n) {
 
 void *memset(void *dst, int c, size_t n) {
     void *d = dst;
-    __asm__ volatile("rep stosb" : "+D"(d), "+c"(n) : "a"(c) : "memory");
+    size_t words = n >> 3, rest = n & 7;
+    unsigned long v = 0x0101010101010101UL * (unsigned char)c;
+    __asm__ volatile("rep stosq" : "+D"(d), "+c"(words) : "a"(v) : "memory");
+    __asm__ volatile("rep stosb" : "+D"(d), "+c"(rest) : "a"(v) : "memory");
     return dst;
 }
 

@@ -749,6 +749,17 @@ void user_check_interrupt(void) {
     bkl_leave();
 }
 
+/* A millisecond interrupt of a user program between ticks: only a woken
+ * task's request for a core (sys/task.c take_preempt), no slice counting. */
+void user_preempt_interrupt(void) {
+    if (!task_take_preempt()) return;
+    bkl_enter();
+    check_killed();
+    task_preempt();
+    task_freeze_point();
+    bkl_leave();
+}
+
 /* ---- Keyboard ----------------------------------------------------------- */
 
 /* Wait until this program is in the foreground (background programs do not
@@ -2916,6 +2927,7 @@ static int64_t sys_system(uint64_t op, uint64_t a, uint64_t b) {
             if (!timer_clock_params(&base, &mult)) return SYSERR_NOENT;
             c->tsc_base = base;
             c->ms_mult = mult;
+            c->tsc_khz = timer_tsc_khz();
             return 0;
         }
         case SYSTEM_USERS: {

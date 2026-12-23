@@ -299,6 +299,60 @@ static void t_futex(long n) {
  * otherwise wakes the other side on another core, and under a hypervisor the
  * interrupt between cores costs tens of microseconds (on bare metal a few). */
 static void t_pipe1(long n) { pin_one_core(1); t_pipe(n); pin_one_core(0); }
+
+/* Wake-up latency: how long a thread that was woken waits before it runs.
+ * The waker keeps its own core busy (it spins until the other answers), so
+ * the woken one must run on another core: an idle one (`wake`), or, with a
+ * spinning thread on every core (`wakebusy`), one taken from a busy thread.
+ * Only the time from the wake to the answer counts (own_time); between
+ * rounds the waker waits 200 us, so the other side's core is asleep again
+ * (past any polling before it sleeps): the wake from sleep is measured. */
+static uint64_t own_time;                 /* set: the test timed itself */
+static volatile int wk_seq, wk_ack, spin_stop;
+static void wake_target(void) {
+    int seen = 0;
+    for (;;) {
+        while (wk_seq == seen) fwait(&wk_seq, seen);
+        seen = wk_seq;
+        wk_ack = seen;
+        if (seen < 0) return;
+    }
+}
+static void spinner(void) { while (!spin_stop) sink++; }
+static void pause_us(uint64_t us) {
+    uint64_t end = rdtsc() + us * tsc_khz / 1000;
+    while (rdtsc() < end) { }
+}
+static void wake_rounds(long n) {
+    wk_seq = wk_ack = 0;
+    thread_t t = start_thread(wake_target);
+    pause_us(2000);
+    uint64_t total = 0;
+    for (long i = 1; i <= n; i++) {
+        uint64_t t0 = now_ns();
+        wk_seq = (int)i;
+        fwake(&wk_seq);
+        while (wk_ack != (int)i) { }
+        total += now_ns() - t0;
+        pause_us(200);
+    }
+    wk_seq = -1;
+    fwake(&wk_seq);
+    join_thread(t);
+    own_time = total;
+}
+static void t_wake(long n) { wake_rounds(n); }
+static void t_wakebusy(long n) {
+    thread_t sp[16];
+    int k = ncpus() - 1;                  /* with the waker: every core busy */
+    if (k > 16) k = 16;
+    spin_stop = 0;
+    for (int i = 0; i < k; i++) sp[i] = start_thread(spinner);
+    pause_us(20000);                      /* (they are all running) */
+    wake_rounds(n);
+    spin_stop = 1;
+    for (int i = 0; i < k; i++) join_thread(sp[i]);
+}
 static void t_futex1(long n) { pin_one_core(1); t_futex(n); pin_one_core(0); }
 
 struct test {
@@ -319,6 +373,8 @@ static const struct test tests[] = {
     { "futex",   "futex round trip between two threads",          t_futex,  0 },
     { "pipe1",   "pipe round trip, both on one core",             t_pipe1,  0 },
     { "futex1",  "futex round trip, both on one core",            t_futex1, 0 },
+    { "wake",    "wake-up latency: a thread woken for an idle core", t_wake,  0 },
+    { "wakebusy", "wake-up latency, every core busy",             t_wakebusy, 0 },
     { "fault",   "first touch of a page of fresh memory",         t_fault,  0 },
     { "mmap",    "map and unmap 1 MiB",                           t_mmap,   0 },
     { "fork",    "fork, exit, wait",                              t_fork,   0 },
@@ -327,9 +383,11 @@ static const struct test tests[] = {
 };
 
 static uint64_t time_it(void (*fn)(long), long n) {
+    own_time = 0;
     uint64_t t = now_ns();
     fn(n);
-    return now_ns() - t;
+    uint64_t took = now_ns() - t;
+    return own_time ? own_time : took;
 }
 
 /* -> nanoseconds per operation */

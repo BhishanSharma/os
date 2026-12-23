@@ -133,6 +133,22 @@ void cpu_idle_wait(void) {
     __asm__ volatile("sti; mwait" : : "a"((uint32_t)idle_hint), "c"(0) : "memory");
 }
 
+void cpu_idle_arm(void) {
+    if (idle_hint >= 0)
+        __asm__ volatile("monitor" : : "a"(&wake_line[cpu_index()][0]), "c"(0), "d"(0));
+}
+
+void cpu_idle_sleep(void) {
+    if (idle_hint < 0) __asm__ volatile("sti; hlt");
+    else __asm__ volatile("sti; mwait" : : "a"((uint32_t)idle_hint), "c"(0) : "memory");
+}
+
+int cpu_idle_poke(int cpu) {
+    if (idle_hint < 0) return 0;
+    __atomic_add_fetch(&wake_line[cpu][0], 1, __ATOMIC_SEQ_CST);
+    return 1;
+}
+
 const char *cpupower_status(void) { return status; }
 
 /* This core's clock while it works for `ms`: APERF/MPERF (MPERF counts at

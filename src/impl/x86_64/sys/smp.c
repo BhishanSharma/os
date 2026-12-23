@@ -15,13 +15,16 @@
 #define TRAMPOLINE       0x8000
 #define AP_TIMER_VECTOR  0x41
 #define TLB_VECTOR       0x42
+#define KICK_VECTOR      0x43           /* wakes an idle core from HLT (smp_kick) */
 #define AP_STACK_SIZE    (64 * 1024)
 #define MSR_TSC_AUX      0xC0000103
 
 extern uint8_t trampoline_start[], trampoline_end[], trampoline_params[];
 extern void ap_timer_stub(void);
 extern void tlb_ipi_stub(void);
+extern void kick_ipi_stub(void);
 void user_check_interrupt(void);          // sys/process.c
+void user_preempt_interrupt(void);
 
 static int ncpus = 1, smp_on, have_rdtscp;
 static uint32_t cpu_apic[MAX_CPUS];
@@ -323,6 +326,25 @@ static void tlb_catch_up(int me) {
     __atomic_store_n(&tlb_seen[me], g, __ATOMIC_RELEASE);
 }
 
+/* An idle core is woken: the interrupt is all it needs (its idle loop then
+ * finds the task). A busy one running a program makes room for a woken task
+ * (smp_resched). With MWAIT a store wakes an idle core, no interrupt. */
+void kick_ipi_interrupt(uint64_t cs) {
+    apic_eoi();
+    if (cs & 3) user_preempt_interrupt();
+}
+
+void smp_kick(int cpu) {
+    if (!smp_on || cpu < 0 || cpu >= ncpus || !cpu_up[cpu]) return;
+    if (cpu_idle_poke(cpu)) return;
+    apic_send_ipi(cpu_apic[cpu], KICK_VECTOR);
+}
+
+void smp_resched(int cpu) {
+    if (!smp_on || cpu < 0 || cpu >= ncpus || !cpu_up[cpu]) return;
+    apic_send_ipi(cpu_apic[cpu], KICK_VECTOR);
+}
+
 void tlb_ipi_interrupt(void) {
     tlb_catch_up(cpu_index());
     apic_eoi();
@@ -356,7 +378,10 @@ static uint8_t ap_sub[MAX_CPUS];
 void ap_timer_interrupt(uint64_t cs) {
     apic_eoi();
     int me = cpu_index();
-    if (++ap_sub[me] < TIMER_HW_FREQ / TIMER_FREQ) return;
+    if (++ap_sub[me] < TIMER_HW_FREQ / TIMER_FREQ) {
+        if ((cs & 3) && task_preempt_wanted()) user_preempt_interrupt();   /* a woken task waits for a core */
+        return;
+    }
     ap_sub[me] = 0;
     task_tick();                                    /* (its task's own count: no lock) */
     if (cs & 3) user_check_interrupt();             /* (the lock only if there is work for it) */
@@ -401,6 +426,7 @@ int smp_init(int enabled) {
     }
     idt_set_entry(AP_TIMER_VECTOR, ap_timer_stub, 0x8E);
     idt_set_entry(TLB_VECTOR, tlb_ipi_stub, 0x8E);
+    idt_set_entry(KICK_VECTOR, kick_ipi_stub, 0x8E);
 
     /* The trampoline below 1 MiB, identity mapped while the cores start (it
      * turns paging on mid-way); written through the direct map. Only the

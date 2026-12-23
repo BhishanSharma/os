@@ -151,7 +151,7 @@ Performance, measured against Linux on the same virtual machine
 (`tests/bench`, docs/PERFORMANCE.md): `wait()` is woken by its child's end
 (it slept 10-20 ms between looks); system calls by SYSCALL/SYSRET; each
 core's data behind GS (SWAPGS at every way in and out of ring 3), so
-`cpu_index()` is one load, not an RDTSCP; `rep movsb`/`rep stosb` copies in the
+`cpu_index()` is one load, not an RDTSCP; `rep movsq`/`rep stosq` copies in the
 kernel and the C library (byte loops); the clock from the TSC at a rate the
 hypervisor, CPUID 0x15 or the PIT gives (counting interrupts fell 30% behind
 under a hypervisor), and programs read it without a system call

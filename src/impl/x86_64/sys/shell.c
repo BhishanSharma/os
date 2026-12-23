@@ -519,6 +519,13 @@ static int kernel_command(const char *line, int run_programs) {
     {
         bkl_stats_print(line[7] != 0);                  // the big kernel lock: waits, holders
     }
+    else if (strcmp(line, "sched") == 0 || strcmp(line, "sched old") == 0 || strcmp(line, "sched new") == 0)
+    {
+        if (line[5]) task_fast_wakeups(line[6] == 'n');
+        kprintf("sched: %s\n", task_fast_wakeups_on()
+                ? "new: idle cores look for work 50 us, then sleep; a woken task wakes one or takes a busy core within 1 ms"
+                : "old: a woken task waits for an idle core's next tick, or for a slice to end (`sched new` to change)");
+    }
     else if (strcmp(line, "bklstat off") == 0)
     {
         bkl_stats_timing_off();                         // (hold times cost every system call)

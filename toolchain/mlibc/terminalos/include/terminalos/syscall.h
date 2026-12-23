@@ -104,6 +104,7 @@
 
 #define TOS_SYSTEM_CPUS 10
 #define TOS_SYSTEM_PAGES 12
+#define TOS_SYSTEM_CLOCK 15        /* struct tos_clock *: read the clock without the kernel -> 0 */
 
 #define TOS_OPEN_READ   0
 #define TOS_OPEN_WRITE  1
@@ -175,6 +176,8 @@ struct tos_statx {
 	unsigned long mtime;
 };
 struct tos_uname { char sysname[24]; char release[16]; char hostname[32]; };
+/* The kernel's clock (struct os_clock): since boot = (rdtsc - tsc_base) at tsc_khz. */
+struct tos_clock { unsigned long tsc_base, ms_mult, tsc_khz; };
 /* A pseudo-terminal's mode: Linux's termios flags and c_cc. */
 struct tos_termios { unsigned int iflag, oflag, cflag, lflag; unsigned char cc[32]; };
 struct tos_winsize { unsigned short rows, cols, xpixel, ypixel; };
