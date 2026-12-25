@@ -45,7 +45,7 @@ Stage 8 is done, in a different shape from the sketch below: a bundle is a
 install` unpacks into the user's own `~/Apps/ID/` (`app.cfg`, the program,
 `icon.png`); the window server lists those after the built-in apps, reloads
 on WS_APPS, and `windowserver ID` opens one. System test: `bundle`. Cut: no
-system-wide `/APPS/NAME.APP/` (built-in apps stay in `apps/`, listed by
+system-wide `/APPS/NAME.APP/` (built-in apps stay in `desktop/apps/`, listed by
 DOCK.CFG) and no permissions in the bundle yet (stage 10's entitlements).
 
 Stage 9 is done: ext2/ext3 (`drivers/ext2.c`), with ext3's journal, so Linux
@@ -90,7 +90,7 @@ dynamic linker `ld.so` and `libc.so`, in the RAM disk's `LIB` folder:
 `-specs=/opt/terminalos/dynamic.specs` names `/lib/ld.so` as its
 interpreter; the kernel loads ld.so beside it (from the system folder only)
 and starts there, ld.so loads libc.so and what else it needs, and `dlopen`
-works (`ports/dyncheck`, system test `dynamic`). Programs stay static unless
+works (`userspace/ports/dyncheck`, system test `dynamic`). Programs stay static unless
 they ask. Cuts: C++ programs link libstdc++ and libgcc statically (GCC is
 built without shared libgcc_s, a rebuild of every image); no PIE; Ladybird
 stays static; pages of a library are copied per program, not shared.
