@@ -7,7 +7,7 @@ Start here to find the right documentation. The root [README](../readme.md) intr
 - [Developing](getting-started/DEVELOPING.md) — daily workflow, build options, tests, and debugging.
 
 ## Architecture
-- [Architecture](architecture/ARCHITECTURE.md) — boot flow, memory, interrupts, drivers, and system layers.
+- [Architecture](architecture/ARCHITECTURE.md) — repository layout, boot flow, virtual memory, interrupts, drivers, and system layers.
 - [ADR-0001](architecture/adr/ADR-0001.md) — recorded design foundations and decisions.
 
 ## Guides
@@ -17,7 +17,7 @@ Start here to find the right documentation. The root [README](../readme.md) intr
 - [Packages](guides/PACKAGES.md) — build and install `.tapp` packages.
 
 ## Systems
-- [Networking](systems/NETWORKING.md) — networking implementation and roadmap.
+- [Networking](systems/NETWORKING.md) — NIC drivers, Ethernet, ARP, IPv4, ICMP, DHCP, DNS, TCP, TLS, and download support.
 - [GPU](systems/GPU.md) — Intel graphics driver and shaders.
 - [Performance](systems/PERFORMANCE.md) — benchmarks and measurement notes.
 
@@ -29,4 +29,4 @@ Start here to find the right documentation. The root [README](../readme.md) intr
 - [Known issues](project/KNOWN-ISSUES.md) — limitations, open problems, and fixed issues.
 
 ## Research
-- [Research index](research/README.md) — long-form audits and competitive analysis.
+- [Research index](research/README.md) — detailed technical audits, hardware and software evaluations, and operating-system comparisons.
