@@ -152,7 +152,7 @@ CFLAGS := -c $(INCLUDE_FLAGS) \
           -ffunction-sections \
           -fdata-sections
 
-CXXFLAGS := -c -I buildenv/freestanding/include $(INCLUDE_FLAGS) \
+CXXFLAGS := -c -I infrastructure/docker/freestanding/include $(INCLUDE_FLAGS) \
             -ffreestanding \
             -fno-stack-protector \
             -fno-pie \
@@ -280,7 +280,7 @@ $(BEARSSL_LIB):
 	    BUILD=$(abspath $(BEARSSL_BUILD)) \
 	    CC=$(CC) AR=$(CROSS)ar \
 	    CFLAGS="-ffreestanding -fno-builtin -fno-stack-protector -fno-pie -mno-red-zone -mgeneral-regs-only -mcmodel=kernel -Os -ffunction-sections -fdata-sections" \
-	    INCFLAGS="-Isrc -Iinc -I$(abspath buildenv/freestanding/include)" \
+	    INCFLAGS="-Isrc -Iinc -I$(abspath infrastructure/docker/freestanding/include)" \
 	    STATICLIB=lib DLL=no TOOLS=no TESTS=no
 
 

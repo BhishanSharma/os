@@ -116,7 +116,7 @@ docker image inspect myos-buildenv *> $null
 if ($LASTEXITCODE -ne 0) {
     Step "Building Docker image (first time only, takes a few minutes)..."
 }
-docker build -q buildenv -t myos-buildenv
+docker build -q infrastructure/docker -t myos-buildenv
 if ($LASTEXITCODE -ne 0) { Fail "docker build failed." }
 
 # ---- Optional ATA test disk ------------------------------------------------
