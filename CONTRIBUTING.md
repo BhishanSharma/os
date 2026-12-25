@@ -12,7 +12,7 @@ its own folder and touches nothing else.
 ## Add an app
 
 ```powershell
-python scripts/new-app.py clock "Clock"     # apps/clock/: main.c and app.cfg
+python scripts/development/new-app.py clock "Clock"     # apps/clock/: main.c and app.cfg
 .\build.ps1                                 # it is in the Dock
 ```
 

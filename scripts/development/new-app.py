@@ -2,7 +2,7 @@
 """Start a new desktop app: desktop/apps/NAME/ with a main.c that opens a window,
 and an app.cfg that puts it in the Dock.
 
-    python scripts/new-app.py clock "Clock"        (name, then the title)
+    python scripts/development/new-app.py clock "Clock"        (name, then the title)
 
 Then build (.\\build.ps1, or make in Docker) and click its Dock icon. Read
 docs/guides/APPS.md for the drawing and event calls.
@@ -11,7 +11,7 @@ import os
 import re
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 MAIN_C = r'''// __NAME__ - __TITLE__: (say what it does here)
 //

@@ -217,7 +217,7 @@ The toolchain is a six-image Docker chain: buildenv, then toolchain, libs, brows
   - Each recipe is `toolchain/ports/NAME/port.sh`: URL, SHA256 checked, `build()`, and `NEEDS` for dependencies. It is rebuilt only when the recipe changes. "One that cannot be downloaded is left out with a warning". — [toolchain/ports/build.sh:1-20](../../../toolchain/ports/build.sh)
   - Recipes: bash 5.2.37, Lua 5.4.7, nano 8.2, ncurses 6.5, SQLite 3.47.2 and Vim 9.1.0000. Vim 9.1.0000 is the first 9.1 tag, from January 2024. — [toolchain/ports/*/port.sh](../../../toolchain/ports)
   - System test `ports`: "Lua, SQLite, nano, Vim and bash run, dynamically linked". — [tests/qemu/run_tests.py:609](../../../tests/qemu/run_tests.py)
-- FFmpeg 7.1 (LGPL) is decoders-only (H.264, HEVC, VP8/9, AAC, MP3, Opus, Vorbis, FLAC and others; `--disable-network`, no hwaccel). It links against the **native** libc (`--extra-libs=$ROOT/build/userspace/libc.a -lgcc`), not mlibc. — [buildenv/Dockerfile:19-22](../../../buildenv/Dockerfile); [scripts/build-ffmpeg.sh:19-32](../../../scripts/build-ffmpeg.sh)
+- FFmpeg 7.1 (LGPL) is decoders-only (H.264, HEVC, VP8/9, AAC, MP3, Opus, Vorbis, FLAC and others; `--disable-network`, no hwaccel). It links against the **native** libc (`--extra-libs=$ROOT/build/userspace/libc.a -lgcc`), not mlibc. — [buildenv/Dockerfile:19-22](../../../buildenv/Dockerfile); [scripts/build/build-ffmpeg.sh:19-32](../../../scripts/build/build-ffmpeg.sh)
 - Ladybird port:
   - **Build:** `build.sh` runs `patch.py`, copies `overlay/`, then CMake with `-DTERMINALOS=ON -DBUILD_SHARED_LIBS=OFF -DENABLE_JS_JIT=OFF -DENABLE_CRANELIFT_JIT=OFF -DBUILD_TESTING=OFF`. It links with `--allow-multiple-definition` because "two Ladybird libraries each carry a copy of a Rust crate". — [toolchain/ladybird/build.sh:7-43](../../../toolchain/ladybird/build.sh)
   - **Source not pinned:** the source is a git checkout in a Docker volume (`ladybird-src`, "see README.md"), but no README.md exists in `toolchain/ladybird/` and no commit hash is pinned anywhere. Skia is pinned to "the commit Ladybird's vcpkg uses". — [build.sh:3-6](../../../toolchain/ladybird/build.sh); `git ls-files toolchain/ladybird`; [toolchain/skia/Dockerfile:1](../../../toolchain/skia/Dockerfile)
@@ -259,7 +259,7 @@ The toolchain is a six-image Docker chain: buildenv, then toolchain, libs, brows
 ## 7. Developer experience: build, SDK, docs, onboarding
 
 ### Takeaway
-Onboarding for app writers is good: one command (`.\build.ps1`), an app template (`scripts/new-app.py`), a worked example (`examples/hello`), a clear APPS.md, `.tapp` packaging and VS Code tasks. Real POSIX/C++ development needs the six-image chain, which takes hours, and the workflow is Windows-first (PowerShell build and USB-writing scripts; macOS "untested"). The native SDK forbids floating point in app code by policy, not necessity. There is no on-target debugger (no ptrace) and user-space debugging is printf plus crash reports. The 13 docs are unusually thorough but have drifted from the code in several places.
+Onboarding for app writers is good: one command (`.\build.ps1`), an app template (`scripts/development/new-app.py`), a worked example (`examples/hello`), a clear APPS.md, `.tapp` packaging and VS Code tasks. Real POSIX/C++ development needs the six-image chain, which takes hours, and the workflow is Windows-first (PowerShell build and USB-writing scripts; macOS "untested"). The native SDK forbids floating point in app code by policy, not necessity. There is no on-target debugger (no ptrace) and user-space debugging is printf plus crash reports. The 13 docs are unusually thorough but have drifted from the code in several places.
 
 ### Cited Findings
 - Build entry points:
@@ -267,7 +267,7 @@ Onboarding for app writers is good: one command (`.\build.ps1`), an app template
   - Linux/macOS use `docker run ... make build-x86_64`, `make run`; "On Apple Silicon... This path is untested". — [docs/getting-started/SETUP.md:76-98](../../getting-started/SETUP.md)
   - `make help`, `DEBUG=1`, `WERROR=1`, `CROSS=` and incremental `-MMD` builds. — [docs/getting-started/DEVELOPING.md:15-30](../../getting-started/DEVELOPING.md); [Makefile:189-229](../../../Makefile)
 - App SDK:
-  - `python scripts/new-app.py clock "Clock"` creates `apps/clock/` from a template. [scripts/new-app.py:1-25](../../../scripts/new-app.py)
+  - `python scripts/development/new-app.py clock "Clock"` creates `apps/clock/` from a template. [scripts/development/new-app.py:1-25](../../../scripts/development/new-app.py)
   - `examples/hello` (28 lines, views) is built with `.\build.ps1 -Package examples\hello`. [examples/hello/main.c:1-28](../../../examples/hello/main.c); [docs/guides/PACKAGES.md:61-72](../../guides/PACKAGES.md)
   - Apps need no Makefile edits (folder discovery, DOCK.CFG generated). [docs/guides/APPS.md:1-5](../../guides/APPS.md), [APPS.md:39-40](../../guides/APPS.md)
 - No floating point in apps: apps are built with `-mgeneral-regs-only` ([Makefile:69-71](../../../Makefile)). Yet the Makefile allows SSE for decoder files because "the kernel saves every task's SSE registers" ([Makefile:327-328](../../../Makefile)), so the ban is a convention. — [docs/guides/APPS.md:196-203](../../guides/APPS.md)
@@ -361,7 +361,7 @@ This is effectively a one-person project. Its history has two bursts: a week of 
 - Firmware: `ax101.fw` is Intel's `iwlwifi-so-a0-hr-b0-77.ucode`, unchanged, "redistributed under Intel's licence". The licence permits binary redistribution without modification, with the notice reproduced. — [firmware/README.md](../../../firmware/README.md); [firmware/LICENCE.iwlwifi_firmware:1-12](../../../firmware/LICENCE.iwlwifi_firmware)
 - Licence compliance risks:
   - CONTRIBUTING says "No GPL code". [CONTRIBUTING.md:45-48](../../../CONTRIBUTING.md)
-  - Yet the image ships GNU bash and nano (GPLv3) and links FFmpeg 7.1 (LGPL 2.1) statically into Videos. [toolchain/ports/bash/port.sh:4](../../../toolchain/ports/bash/port.sh), [toolchain/ports/nano/port.sh:3](../../../toolchain/ports/nano/port.sh); [scripts/build-ffmpeg.sh:11](../../../scripts/build-ffmpeg.sh), [build-ffmpeg.sh:26](../../../scripts/build-ffmpeg.sh)
+  - Yet the image ships GNU bash and nano (GPLv3) and links FFmpeg 7.1 (LGPL 2.1) statically into Videos. [toolchain/ports/bash/port.sh:4](../../../toolchain/ports/bash/port.sh), [toolchain/ports/nano/port.sh:3](../../../toolchain/ports/nano/port.sh); [scripts/build/build-ffmpeg.sh:11](../../../scripts/build/build-ffmpeg.sh), [build-ffmpeg.sh:26](../../../scripts/build/build-ffmpeg.sh)
   - No licence texts or NOTICE files are copied onto the RAM disk. A grep for licen, copying or notice in the Makefile and ports scripts finds only the FFmpeg comment.
   - The image also carries Ladybird (BSD-2), OpenSSL (Apache-2.0), curl, ICU, Liberation/Noto fonts (OFL) and others. — [Makefile:293-305](../../../Makefile)
 - GitHub (github.com/BhishanSharma/os, fetched 7 Nov 2026): public; "No description, website, or topics provided"; 3 stars, 0 forks, 1 watcher; 146 commits (the same as local HEAD); 0 open issues; 0 open and 1 closed pull request; no releases shown. — [GitHub repo](https://github.com/BhishanSharma/os); [issues](https://github.com/BhishanSharma/os/issues); [pulls](https://github.com/BhishanSharma/os/pulls)
@@ -448,7 +448,7 @@ Preliminary scores: C10 Graphics/windowing/desktop UX **4**; C11 Applications an
   - Against: about 10 third-party programs in total; Files cannot copy, move, rename or delete; no document, PDF or archive apps; no store, repository or on-OS download ([docs/project/ROADMAP.md:107-108](../../project/ROADMAP.md); [docs/guides/PACKAGES.md:27-29](../../guides/PACKAGES.md)).
   - Comparison: SerenityOS, Haiku and Redox have hundreds to thousands of ports and broader native suites.
 - **C12 = 4.**
-  - For: a one-command build, app template and example, `.tapp` packaging, thorough docs, GCC 15/mlibc/C++23 with CMake/Meson cross files ([build.ps1:1-45](../../../build.ps1); [scripts/new-app.py:1-25](../../../scripts/new-app.py); [docs/toolchain/TOOLCHAIN.md:1-27](../../toolchain/TOOLCHAIN.md)).
+  - For: a one-command build, app template and example, `.tapp` packaging, thorough docs, GCC 15/mlibc/C++23 with CMake/Meson cross files ([build.ps1:1-45](../../../build.ps1); [scripts/development/new-app.py:1-25](../../../scripts/development/new-app.py); [docs/toolchain/TOOLCHAIN.md:1-27](../../toolchain/TOOLCHAIN.md)).
   - Against: a non-POSIX default SDK with no floating point in apps ([docs/guides/APPS.md:196-203](../../guides/APPS.md)); the full toolchain takes hours to build; Windows-first scripts; no on-target debugger; visible doc drift ([docs/guides/USERSPACE.md:145-190](../../guides/USERSPACE.md)).
 - **C13 = 3.5.**
   - For: 25 QEMU system tests including GUI, USB and storage crash-replay; 4 host unit tests (3 under ASan/UBSan); a security `attack` regression ([tests/qemu/run_tests.py:1081-1087](../../../tests/qemu/run_tests.py); [Makefile:510-540](../../../Makefile); [userspace/programs/attack.c:1-14](../../../userspace/programs/attack.c)).
@@ -461,7 +461,7 @@ Preliminary scores: C10 Graphics/windowing/desktop UX **4**; C11 Applications an
   - Against: no OS update mechanism beyond rewriting the stick; no package repository or updates; users managed only through CLI (`useradd`, `passwd`, `su`) with no Settings pane; no backup or recovery environment ([docs/guides/SHELL.md:38-47](../../guides/SHELL.md); [apps/settings/main.c:18-22](../../../apps/settings/main.c)).
 - **C17 = 1.5.**
   - For: MIT licence; a CONTRIBUTING guide; vendored code licensed and documented ([LICENSE](../../../LICENSE); [CONTRIBUTING.md](../../../CONTRIBUTING.md)).
-  - Against: effectively one developer; a 12-month gap then a one-month burst; no releases or tags; 3 stars, 0 forks, 0 issues ([GitHub](https://github.com/BhishanSharma/os)); GPL/LGPL binaries shipped without licence texts or source offer, contrary to CONTRIBUTING ([CONTRIBUTING.md:45-48](../../../CONTRIBUTING.md); [scripts/build-ffmpeg.sh:11](../../../scripts/build-ffmpeg.sh)).
+  - Against: effectively one developer; a 12-month gap then a one-month burst; no releases or tags; 3 stars, 0 forks, 0 issues ([GitHub](https://github.com/BhishanSharma/os)); GPL/LGPL binaries shipped without licence texts or source offer, contrary to CONTRIBUTING ([CONTRIBUTING.md:45-48](../../../CONTRIBUTING.md); [scripts/build/build-ffmpeg.sh:11](../../../scripts/build/build-ffmpeg.sh)).
 
 **Top gaps, in priority order (rough effort for one experienced developer; observed AI-assisted velocity may shorten these)**
 

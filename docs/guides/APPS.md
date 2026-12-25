@@ -15,7 +15,7 @@ apps/
 ## Quick start
 
 ```powershell
-python scripts/new-app.py clock "Clock"     # makes apps/clock/ from a template
+python scripts/development/new-app.py clock "Clock"     # makes apps/clock/ from a template
 .\build.ps1                                 # build, then boot in QEMU
 ```
 
@@ -238,7 +238,7 @@ your change.
 | - | - |
 | `apps/*/` | the desktop apps (Files is `finder`) |
 | `apps/finder/main.c` | which app opens which file (`pictures`, `movies`, `songs`, `texts`) |
-| `apps/video/` | Videos: MPEG-1 by pl_mpeg, everything else by FFmpeg (`ff.c`; LGPL, built by `scripts/build-ffmpeg.sh` from the source in the build image) |
+| `apps/video/` | Videos: MPEG-1 by pl_mpeg, everything else by FFmpeg (`ff.c`; LGPL, built by `scripts/build/build-ffmpeg.sh` from the source in the build image) |
 | `userspace/programs/` | command-line programs and the system's own: `windowserver`, `loginwindow`, `shell`, `launchd` |
 | `userspace/lib/ui.c`, `userspace/include/ui.h` | drawing and windows |
 | `userspace/include/ws.h` | how a window talks to the window server |

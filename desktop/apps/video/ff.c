@@ -1,5 +1,5 @@
 // ff.c - the video player's second decoder: FFmpeg (libavformat,
-// libavcodec, libswresample; LGPL 2.1, built by scripts/build-ffmpeg.sh).
+// libavcodec, libswresample; LGPL 2.1, built by scripts/build/build-ffmpeg.sh).
 // It plays what pl_mpeg does not: MP4, MOV, MKV, WebM, AVI with H.264,
 // HEVC, MPEG-4, VP8 or VP9 video and AAC, MP3, Opus, Vorbis, FLAC... sound.
 //

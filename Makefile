@@ -329,13 +329,13 @@ $(USER_BUILD)/programs/%.o: userspace/programs/%.c
 # every task's SSE registers).
 
 # Everything else it plays (MP4, MKV, WebM...) is decoded by FFmpeg (LGPL),
-# built from the source in the build image by scripts/build-ffmpeg.sh.
+# built from the source in the build image by scripts/build/build-ffmpeg.sh.
 FFMPEG_SRC ?= /root/ffmpeg
 FFMPEG_OUT  = $(BUILD)/ffmpeg
 FFMPEG_LIBS = $(addprefix $(FFMPEG_OUT)/lib/,libavformat.a libavcodec.a libswresample.a libavutil.a)
 APP_LIBS_video = $(FFMPEG_LIBS) $(shell $(CC) -print-libgcc-file-name)
-$(FFMPEG_OUT)/lib/libavutil.a: scripts/build-ffmpeg.sh | $(USER_BUILD)/libc.a $(USER_BUILD)/crt0.o
-	sh scripts/build-ffmpeg.sh $(FFMPEG_SRC) $(FFMPEG_OUT)
+$(FFMPEG_OUT)/lib/libavutil.a: scripts/build/build-ffmpeg.sh | $(USER_BUILD)/libc.a $(USER_BUILD)/crt0.o
+	sh scripts/build/build-ffmpeg.sh $(FFMPEG_SRC) $(FFMPEG_OUT)
 $(filter-out %/libavutil.a,$(FFMPEG_LIBS)): $(FFMPEG_OUT)/lib/libavutil.a
 $(call app_objs,video): | $(FFMPEG_OUT)/lib/libavutil.a
 $(USER_BUILD)/apps/video/%.o: USER_CFLAGS := $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -I infrastructure/third_party/pl_mpeg -I $(FFMPEG_OUT)/include -Wno-sign-compare -Wno-unused-function
