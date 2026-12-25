@@ -204,7 +204,7 @@ typedef struct {
 } dock_app_t;
 
 /* The apps (the Launcher's) come from DOCK.CFG, which the build makes from
- * every apps/NAME/app.cfg (scripts/mkdock.sh): "order|name|program|icon|color". */
+ * every apps/NAME/app.cfg (scripts/build/mkdock.sh): "order|name|program|icon|color". */
 #define MAX_DOCK 24
 static dock_app_t apps[MAX_DOCK];
 static int n_apps;

@@ -11,7 +11,7 @@
 #                     clip.mkv, clip.webm (H.264, HEVC, VP9) for Files and Videos,
 #                     and hello.tapp (examples/hello) for `tapp install`
 # Needs sfdisk, mtools and ffmpeg (all in the build image).
-# Usage: scripts/mktestdisks.sh <output folder>
+# Usage: scripts/build/mktestdisks.sh <output folder>
 set -eu
 out="$1"
 mkdir -p "$out"

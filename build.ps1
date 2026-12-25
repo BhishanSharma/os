@@ -125,7 +125,7 @@ if ($LASTEXITCODE -ne 0) { Fail "docker build failed." }
 if ($NewDisk -or -not (Test-Path "disk.img")) {
     Step "Creating 32 MB FAT32 disk.img..."
     Remove-Item "disk.img" -ErrorAction SilentlyContinue
-    $cmd = "apt-get update -qq && apt-get install -y -qq dosfstools mtools >/dev/null && cd /w && sh scripts/mkdisk.sh disk.img"
+    $cmd = "apt-get update -qq && apt-get install -y -qq dosfstools mtools >/dev/null && cd /w && sh scripts/build/mkdisk.sh disk.img"
     docker run --rm -v "${PWD}:/w" debian:stable-slim sh -c $cmd
     if ($LASTEXITCODE -ne 0) { Fail "Creating disk.img failed." }
 }

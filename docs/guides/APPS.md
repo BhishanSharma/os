@@ -36,7 +36,7 @@ dock = 7              # its place in the Dock, lower is further left; leave out:
 color = 5E5CE6        # the drawn icon's colour (RRGGBB) when there is no picture
 ```
 
-`scripts/mkdock.sh` reads these at build time and writes `DOCK.CFG`, which the
+`scripts/build/mkdock.sh` reads these at build time and writes `DOCK.CFG`, which the
 window server reads when it starts.
 
 ## Views: the easy way (`view.h`)

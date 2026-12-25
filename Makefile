@@ -1,4 +1,4 @@
-﻿# ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
 # AddressSanitizer can fail at random under 32-bit mmap randomisation (Docker
 # Desktop's kernel): run the host tests without ASLR when the system allows it
 NOASLR := $(shell setarch -R true 2>/dev/null && echo setarch -R)
@@ -291,22 +291,22 @@ $(KERNEL_BIN): $(objects) $(BEARSSL_LIB) $(LINKER_LD)
 
 # ---- ISO ------------------------------------------------------------------
 
-$(RAMDISK_GZ): scripts/mkramdisk.sh scripts/mkdock.sh $(wildcard $(RAMDISK_DIR)/*) $(USER_ELFS) $(APP_ELFS) $(PORT_ELFS) $(DYN_LIBS) $(PORTS_BIN) \
+$(RAMDISK_GZ): scripts/build/mkramdisk.sh scripts/build/mkdock.sh $(wildcard $(RAMDISK_DIR)/*) $(USER_ELFS) $(APP_ELFS) $(PORT_ELFS) $(DYN_LIBS) $(PORTS_BIN) \
                $(wildcard desktop/apps/*/app.cfg) $(THIS_MAKEFILE) $(if $(LADYBIRD),$(LADYBIRD)/bin/Ladybird)
 	rm -rf $(RAMDISK_STAGE)
 	mkdir -p $(RAMDISK_STAGE)
 	cp $(RAMDISK_DIR)/* $(USER_ELFS) $(APP_ELFS) $(PORT_ELFS) $(RAMDISK_STAGE)/
 	# With Ladybird the Dock gets the Browser too, after Terminal. (No apps
 	# at all means mkdock.sh failed, e.g. a CRLF copy of it: stop here.)
-	sh scripts/mkdock.sh desktop/apps > $(RAMDISK_STAGE)/DOCK.APPS
-	@test -s $(RAMDISK_STAGE)/DOCK.APPS || { echo "scripts/mkdock.sh found no apps for the Dock" >&2; exit 1; }
+	sh scripts/build/mkdock.sh desktop/apps > $(RAMDISK_STAGE)/DOCK.APPS
+	@test -s $(RAMDISK_STAGE)/DOCK.APPS || { echo "scripts/build/mkdock.sh found no apps for the Dock" >&2; exit 1; }
 	{ cat $(RAMDISK_STAGE)/DOCK.APPS; $(if $(LADYBIRD),echo "2.5|Pointer|/ladybird/bin/Ladybird|browser|2F6FDE";) } | \
 	    sort -t '|' -k1,1n > $(RAMDISK_STAGE)/DOCK.CFG
 	rm $(RAMDISK_STAGE)/DOCK.APPS
 	$(if $(LADYBIRD),cp -r $(LADYBIRD) $(RAMDISK_STAGE)/ladybird)
 	$(if $(DYN_LIBS),mkdir -p $(RAMDISK_STAGE)/LIB && cp $(DYN_LIBS) $(RAMDISK_STAGE)/LIB/)
 	$(if $(PORTS_BIN),cp $(PORTS_BIN) $(RAMDISK_STAGE)/)
-	sh scripts/mkramdisk.sh $(RAMDISK_STAGE) $(RAMDISK_SIZE) $@
+	sh scripts/build/mkramdisk.sh $(RAMDISK_STAGE) $(RAMDISK_SIZE) $@
 
 
 # ---- User programs ----------------------------------------------------------
@@ -384,7 +384,7 @@ $(foreach a,$(app_names),$(eval $(call APP_RULE,$(a))))
 .PHONY: tapp
 tapp: $(USER_BUILD)/crt0.o $(USER_BUILD)/libc.a userspace/user.ld ## Package an app folder for tapp: make tapp SRC=folder
 	@test -n "$(SRC)" || { echo "make tapp SRC=folder   (a folder with app.cfg and .c files)"; exit 1; }
-	sh scripts/mktapp.sh "$(SRC)" "$(USER_BUILD)" "$(CC) $(USER_CFLAGS)" "$(LD)" $(BUILD)/packages
+	sh scripts/build/mktapp.sh "$(SRC)" "$(USER_BUILD)" "$(CC) $(USER_CFLAGS)" "$(LD)" $(BUILD)/packages
 
 # Ports (userspace/ports/NAME/, the full toolchain): see PORT_RULE below.
 
@@ -446,9 +446,9 @@ $(LOADER_EFI): $(wildcard boot/uefi/*.c boot/uefi/*.h)
 	    -mno-red-zone -mgeneral-regs-only -fshort-wchar -Wall -Wextra -nostdlib \
 	    -Wl,--subsystem,10 -Wl,-e,efi_main -o $@ boot/uefi/main.c boot/uefi/inflate.c
 
-$(USB_IMG): $(LOADER_EFI) $(KERNEL_BIN) $(RAMDISK_GZ) scripts/mkusbimg.sh
+$(USB_IMG): $(LOADER_EFI) $(KERNEL_BIN) $(RAMDISK_GZ) scripts/build/mkusbimg.sh
 	@mkdir -p $(dir $@)
-	sh scripts/mkusbimg.sh $@ $(LOADER_EFI) $(KERNEL_BIN) $(RAMDISK_GZ)
+	sh scripts/build/mkusbimg.sh $@ $(LOADER_EFI) $(KERNEL_BIN) $(RAMDISK_GZ)
 
 usb: $(USB_IMG) ## Build dist/x86_64/terminalos.img (the USB stick)
 
@@ -466,7 +466,7 @@ size: $(KERNEL_BIN) ## Print kernel size and remaining headroom below the heap
 # ---- Host-side helpers ----------------------------------------------------
 
 disk: ## Create a 32 MB FAT32 test disk (needs dosfstools + mtools)
-	sh scripts/mkdisk.sh $(DISK_IMG)
+	sh scripts/build/mkdisk.sh $(DISK_IMG)
 
 
 run: ## Boot the USB stick image in QEMU (UEFI, host-side; build first)
@@ -542,10 +542,10 @@ test-ext2: ## Unit-test the ext2/ext3 driver on the host; e2fsck checks what it 
 
 test-unit: test-net test-tcp test-wpa test-ext2 ## All the host-side unit tests
 
-test-assets: $(USB_IMG) $(KERNEL_ISO) scripts/mktestdisks.sh ## Disk images and a video for the system tests
+test-assets: $(USB_IMG) $(KERNEL_ISO) scripts/build/mktestdisks.sh ## Disk images and a video for the system tests
 	$(MAKE) tapp SRC=examples/hello
 	@mkdir -p $(BUILD)/test && cp $(BUILD)/packages/hello.tapp $(BUILD)/test/
-	sh scripts/mktestdisks.sh $(BUILD)/test
+	sh scripts/build/mktestdisks.sh $(BUILD)/test
 
 test: test-unit test-assets ## Unit tests and what the system tests need (in Docker); then `make test-os` on the host
 	@echo "Now on the host: make test-os   (or: python tests/qemu/run_tests.py)"

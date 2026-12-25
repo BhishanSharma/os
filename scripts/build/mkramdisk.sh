@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build the gzipped FAT32 RAM disk image that GRUB loads as a boot module.
 # Needs mtools (mformat, mcopy) and gzip; no root / mount required.
-# Usage: scripts/mkramdisk.sh <files-dir> <size-MiB> <output.img.gz>
+# Usage: scripts/build/mkramdisk.sh <files-dir> <size-MiB> <output.img.gz>
 # FAT32 needs at least 65525 clusters: with 512-byte clusters that is 33 MiB.
 set -eu
 dir="$1"; mb="$2"; out="$3"

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Create a 32 MB FAT32 disk image with two sample files.
 # Needs dosfstools (mkfs.fat) and mtools (mcopy). No root / mount required.
-# Usage: scripts/mkdisk.sh [output-file]
+# Usage: scripts/build/mkdisk.sh [output-file]
 set -eu
 out="${1:-disk.img}"
 tmp="$(mktemp -d)"
