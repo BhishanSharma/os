@@ -1,6 +1,6 @@
 // video <file> - play a video with its sound
 //
-// MPEG-1 with MP2 sound (".mpg") is decoded by pl_mpeg (third_party/pl_mpeg,
+// MPEG-1 with MP2 sound (".mpg") is decoded by pl_mpeg (infrastructure/third_party/pl_mpeg,
 // MIT); everything else (MP4, MOV, MKV, WebM, AVI: H.264, HEVC, VP9... with
 // AAC, MP3, Opus...) by FFmpeg (ff.c). Decoding runs on one core.
 //

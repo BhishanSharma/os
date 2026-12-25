@@ -79,7 +79,7 @@ int main(void) {
 APP_CFG = """# __TITLE__ (see docs/guides/APPS.md)
 name = __TITLE__
 # An icon in ICONS.BIN: put an icon.png in this folder and use "__NAME__"
-# (then run python scripts/gen-icons.py), or use one of third_party/icons.
+# (then run python scripts/gen-icons.py), or use one of infrastructure/third_party/icons.
 icon = __ICON__
 # Its place in the Dock (lower is further left); delete the line to leave it out.
 dock = __DOCK__

@@ -351,12 +351,12 @@ This is effectively a one-person project. Its history has two bursts: a week of 
 - There are no tags or releases. The only branch is `main`, mirrored on `origin/main`. — `git tag`, `git branch -a`
 - Licence: MIT, "Copyright (c) 2026 Bhishan Sharma and the Terminal OS contributors". Third-party files "keep their own licences". — [LICENSE:1-24](../../../LICENSE)
 - Third-party code, all with licence files or headers:
-  - uACPI: MIT, pinned to commit `2cb5e71e...`. [third_party/uacpi/VERSION](../../../third_party/uacpi/VERSION), [third_party/uacpi/LICENSE](../../../third_party/uacpi/LICENSE)
-  - pl_mpeg: MIT, `c871f2be...`. [third_party/pl_mpeg/VERSION](../../../third_party/pl_mpeg/VERSION), [pl_mpeg.h:3](../../../third_party/pl_mpeg/pl_mpeg.h)
-  - minimp3: CC0 / public domain. [third_party/minimp3/minimp3.h:5](../../../third_party/minimp3/minimp3.h)
-  - stb_image v2.30: public domain. [third_party/stb/stb_image.h:1](../../../third_party/stb/stb_image.h)
-  - Inter and JetBrains Mono: SIL OFL. [third_party/fonts/OFL-*.txt](../../../third_party/fonts)
-  - Fluent UI Emoji icons: MIT, Microsoft. [third_party/icons/LICENSE-fluentui-emoji.txt](../../../third_party/icons/LICENSE-fluentui-emoji.txt)
+  - uACPI: MIT, pinned to commit `2cb5e71e...`. [infrastructure/third_party/uacpi/VERSION](../../../infrastructure/third_party/uacpi/VERSION), [infrastructure/third_party/uacpi/LICENSE](../../../infrastructure/third_party/uacpi/LICENSE)
+  - pl_mpeg: MIT, `c871f2be...`. [infrastructure/third_party/pl_mpeg/VERSION](../../../infrastructure/third_party/pl_mpeg/VERSION), [pl_mpeg.h:3](../../../infrastructure/third_party/pl_mpeg/pl_mpeg.h)
+  - minimp3: CC0 / public domain. [infrastructure/third_party/minimp3/minimp3.h:5](../../../infrastructure/third_party/minimp3/minimp3.h)
+  - stb_image v2.30: public domain. [infrastructure/third_party/stb/stb_image.h:1](../../../infrastructure/third_party/stb/stb_image.h)
+  - Inter and JetBrains Mono: SIL OFL. [infrastructure/third_party/fonts/OFL-*.txt](../../../infrastructure/third_party/fonts)
+  - Fluent UI Emoji icons: MIT, Microsoft. [infrastructure/third_party/icons/LICENSE-fluentui-emoji.txt](../../../infrastructure/third_party/icons/LICENSE-fluentui-emoji.txt)
   - BearSSL (MIT) is fetched at build time, and `trust_anchors.c` is generated (8,380 lines).
 - Firmware: `ax101.fw` is Intel's `iwlwifi-so-a0-hr-b0-77.ucode`, unchanged, "redistributed under Intel's licence". The licence permits binary redistribution without modification, with the notice reproduced. — [firmware/README.md](../../../firmware/README.md); [firmware/LICENCE.iwlwifi_firmware:1-12](../../../firmware/LICENCE.iwlwifi_firmware)
 - Licence compliance risks:

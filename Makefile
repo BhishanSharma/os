@@ -27,7 +27,7 @@ SRC_KERNEL := kernel/core
 SRC_X86    := kernel/arch/x86_64
 
 # Include directories used by both C and C++ code.
-INCLUDES   := kernel/include kernel/include/lib third_party/uacpi/include
+INCLUDES   := kernel/include kernel/include/lib infrastructure/third_party/uacpi/include
 
 BEARSSL_DIR ?= /root/bearssl
 BEARSSL_BUILD = $(BUILD)/bearssl
@@ -118,7 +118,7 @@ else
 port_names := $(filter-out dyncheck,$(port_names))
 PORT_ELFS  := $(filter-out $(USER_BUILD)/dyncheck.elf,$(PORT_ELFS))
 endif
-# Fonts for programs that draw text with FreeType (third_party/fonts).
+# Fonts for programs that draw text with FreeType (infrastructure/third_party/fonts).
 ifneq ($(TOS_CXX),)
 PORT_ELFS  += $(USER_BUILD)/INTER.TTF
 endif
@@ -205,8 +205,8 @@ x86_c_obj  := $(patsubst $(SRC_X86)/%.c,$(BUILD)/x86_64/%.o,$(x86_c))
 x86_asm_obj := $(patsubst $(SRC_X86)/%.asm,$(BUILD)/x86_64/%.o,$(x86_asm))
 x86_cpp_obj := $(patsubst $(SRC_X86)/%.cpp,$(BUILD)/x86_64/%.o,$(x86_cpp))
 
-# uACPI (third_party/uacpi, MIT): the ACPI interpreter behind drivers/power.c.
-UACPI_DIR := third_party/uacpi
+# uACPI (infrastructure/third_party/uacpi, MIT): the ACPI interpreter behind drivers/power.c.
+UACPI_DIR := infrastructure/third_party/uacpi
 uacpi_c   := $(wildcard $(UACPI_DIR)/source/*.c)
 uacpi_obj := $(patsubst $(UACPI_DIR)/source/%.c,$(BUILD)/uacpi/%.o,$(uacpi_c))
 
@@ -324,7 +324,7 @@ $(USER_BUILD)/programs/%.o: userspace/programs/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(USER_CFLAGS) -I $(dir $<) -MMD -MP $< -o $@
 
-# The video player decodes with pl_mpeg (third_party/pl_mpeg, MIT), whose
+# The video player decodes with pl_mpeg (infrastructure/third_party/pl_mpeg, MIT), whose
 # sound decoder uses floating point: SSE is allowed here (the kernel saves
 # every task's SSE registers).
 
@@ -338,15 +338,15 @@ $(FFMPEG_OUT)/lib/libavutil.a: scripts/build-ffmpeg.sh | $(USER_BUILD)/libc.a $(
 	sh scripts/build-ffmpeg.sh $(FFMPEG_SRC) $(FFMPEG_OUT)
 $(filter-out %/libavutil.a,$(FFMPEG_LIBS)): $(FFMPEG_OUT)/lib/libavutil.a
 $(call app_objs,video): | $(FFMPEG_OUT)/lib/libavutil.a
-$(USER_BUILD)/apps/video/%.o: USER_CFLAGS := $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -I third_party/pl_mpeg -I $(FFMPEG_OUT)/include -Wno-sign-compare -Wno-unused-function
+$(USER_BUILD)/apps/video/%.o: USER_CFLAGS := $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -I infrastructure/third_party/pl_mpeg -I $(FFMPEG_OUT)/include -Wno-sign-compare -Wno-unused-function
 
-# stb_image (third_party/stb, public domain) decodes JPEG, GIF, TGA and PSD;
-# minimp3 (third_party/minimp3, CC0) decodes MP3 for Music. Both use floating point.
-$(USER_BUILD)/lib/stbimage.o: USER_CFLAGS := $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -I third_party/stb -w
+# stb_image (infrastructure/third_party/stb, public domain) decodes JPEG, GIF, TGA and PSD;
+# minimp3 (infrastructure/third_party/minimp3, CC0) decodes MP3 for Music. Both use floating point.
+$(USER_BUILD)/lib/stbimage.o: USER_CFLAGS := $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -I infrastructure/third_party/stb -w
 # The C library's floating point: maths, strtod, printf's %f (programs that
 # never use floating point don't run any of it).
 $(USER_BUILD)/lib/libm.o $(USER_BUILD)/lib/libc2.o $(USER_BUILD)/lib/stdio.o: USER_CFLAGS := $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -fno-math-errno
-$(USER_BUILD)/apps/music/%.o: USER_CFLAGS := $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -I third_party/minimp3 -Wno-sign-compare -Wno-unused-function
+$(USER_BUILD)/apps/music/%.o: USER_CFLAGS := $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -I infrastructure/third_party/minimp3 -Wno-sign-compare -Wno-unused-function
 # Calculator counts in floating point (double).
 $(USER_BUILD)/apps/calculator/%.o: USER_CFLAGS := $(filter-out -mgeneral-regs-only,$(USER_CFLAGS)) -fno-math-errno
 # The benchmark (tests/bench) works out its results in floating point.
@@ -416,7 +416,7 @@ $(USER_BUILD)/ICUDT78L.DAT: $(ICU_DAT)
 	@mkdir -p $(dir $@)
 	cp $< $@
 
-$(USER_BUILD)/INTER.TTF: third_party/fonts/Inter.ttf
+$(USER_BUILD)/INTER.TTF: infrastructure/third_party/fonts/Inter.ttf
 	@mkdir -p $(dir $@)
 	cp $< $@
 

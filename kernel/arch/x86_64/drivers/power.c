@@ -1,7 +1,7 @@
 // power.c - ACPI power management through uACPI (see drivers/power.h)
 //
 // The firmware describes power off, the power button and the battery in AML
-// bytecode; uACPI (third_party/uacpi) runs it. This file is what uACPI needs
+// bytecode; uACPI (infrastructure/third_party/uacpi) runs it. This file is what uACPI needs
 // from a kernel (memory mapping, port and PCI access, locks, time), the
 // embedded controller (the laptop's little helper chip that the battery
 // methods read), and the polled event loop: the ACPI interrupt (SCI) is not

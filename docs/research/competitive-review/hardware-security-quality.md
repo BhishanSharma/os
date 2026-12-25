@@ -337,7 +337,7 @@ KASAN-style shadow memory is noticeably harder; SerenityOS's first attempt crash
 
 ### Cited Findings
 - syzkaller's README lists FreeBSD, Fuchsia, gVisor, Linux, NetBSD, OpenBSD and Windows as supported, and mentions Darwin/XNU and Starnix — [google/syzkaller](https://github.com/google/syzkaller)
-- Adding a new OS to syzkaller requires — [syzkaller "adding new OS support" doc (Fuchsia mirror)](https://fuchsia.googlesource.com/third_party/syzkaller/+/refs/heads/upstream/master/docs/adding_new_os_support.md):
+- Adding a new OS to syzkaller requires — [syzkaller "adding new OS support" doc (Fuchsia mirror)](https://fuchsia.googlesource.com/infrastructure/third_party/syzkaller/+/refs/heads/upstream/master/docs/adding_new_os_support.md):
   - an `executor/executor_GOOS.h` for OS-specific setup and syscall execution, wired into `executor.cc`;
   - registration in `pkg/build`, plus per-OS image building and SSH keys;
   - a crash-report parser under `pkg/report`;

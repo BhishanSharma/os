@@ -4,7 +4,7 @@
     python scripts/gen-uifont.py   (needs Pillow; the output is committed)
 
 Fonts: Inter (interface) and JetBrains Mono (Terminal), both SIL OFL 1.1,
-in third_party/fonts. Each face is one style at one scale (1x = a 16 pixel
+in infrastructure/third_party/fonts. Each face is one style at one scale (1x = a 16 pixel
 line). Little-endian layout:
 
     "UIF2", u32 faces, u32 n_extra

@@ -44,7 +44,7 @@ scale, wait instead of spinning).
   comments that say *why*, in plain English.
 - No new dependencies without asking. Code you didn't write must be under a
   licence that allows it here (MIT, BSD, zlib, public domain): put it in
-  `third_party/` with its licence file. No GPL code.
+  `infrastructure/third_party/` with its licence file. No GPL code.
 - Pictures and fonts too: only ones you may share, with their licence.
 
 Terminal OS is under the MIT licence ([LICENSE](LICENSE)); by sending a change

@@ -20,5 +20,5 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-Third-party code, fonts and icons in third_party/ keep their own licences
+Third-party code, fonts and icons in infrastructure/third_party/ keep their own licences
 (see the licence file next to each).

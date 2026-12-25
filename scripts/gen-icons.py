@@ -4,7 +4,7 @@
     python scripts/gen-icons.py   (needs Pillow; the output is committed)
 
 Icons: Microsoft's Fluent UI Emoji (3D style, MIT licence) in
-third_party/icons, and each app's own desktop/apps/NAME/icon.png (named NAME; square,
+infrastructure/third_party/icons, and each app's own desktop/apps/NAME/icon.png (named NAME; square,
 512 x 512 or more looks best). Each icon is stored at
 48, 96 and 192 pixels square, 0xAARRGGBB (straight alpha), little-endian:
 

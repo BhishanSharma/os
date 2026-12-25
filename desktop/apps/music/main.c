@@ -2,7 +2,7 @@
 //
 //   Space  play/pause      Left/Right  10 s back/forward      Q or Esc  close
 //
-// MP3 and MP2 are decoded by minimp3 (third_party/minimp3, CC0), WAV (PCM,
+// MP3 and MP2 are decoded by minimp3 (infrastructure/third_party/minimp3, CC0), WAV (PCM,
 // 8/16/24/32-bit) here. The sound goes out as the system's 48 kHz stereo
 // stream, resampled on the way. Built from views (view.h); decoding runs from
 // v_run's tick, a little ahead of what is heard.

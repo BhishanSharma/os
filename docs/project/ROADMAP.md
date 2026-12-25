@@ -25,7 +25,7 @@ and programs that read keys directly do not work in Terminal.
 
 Desktop polish (after stage 7): anti-aliased Inter and JetBrains Mono text
 pre-rendered into `UIFONT.BIN` (`scripts/gen-uifont.py`, fonts under SIL OFL
-in `third_party/fonts`), anti-aliased round corners, soft shadows, a
+in `infrastructure/third_party/fonts`), anti-aliased round corners, soft shadows, a
 translucent menu bar and Dock (which magnifies under the pointer), an
 anti-aliased pointer, the whole screen (no kernel status bar), damage as a
 list of rectangles, the framebuffer mapped write-combining (PAT), and apps

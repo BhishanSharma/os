@@ -1,5 +1,5 @@
 // The pictures image.c does not read itself: JPEG, GIF (the first frame),
-// TGA and PSD, decoded by stb_image (third_party/stb, public domain / MIT).
+// TGA and PSD, decoded by stb_image (infrastructure/third_party/stb, public domain / MIT).
 // Built with SSE allowed (see the Makefile): stb_image is not written for
 // integer-only code.
 #include <stdlib.h>
