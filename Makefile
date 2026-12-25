@@ -1,4 +1,4 @@
-# ---------------------------------------------------------------------------
+﻿# ---------------------------------------------------------------------------
 # AddressSanitizer can fail at random under 32-bit mmap randomisation (Docker
 # Desktop's kernel): run the host tests without ASLR when the system allows it
 NOASLR := $(shell setarch -R true 2>/dev/null && echo setarch -R)
@@ -86,11 +86,11 @@ app_names    := $(patsubst desktop/apps/%/app.cfg,%,$(wildcard desktop/apps/*/ap
 APP_ELFS     := $(addprefix $(USER_BUILD)/,$(addsuffix .elf,$(app_names)))
 app_objs      = $(patsubst desktop/apps/$(1)/%.c,$(USER_BUILD)/apps/$(1)/%.o,$(wildcard desktop/apps/$(1)/*.c))
 
-# Ports: every folder ports/NAME/ is a program for the full toolchain (mlibc,
+# Ports: every folder userspace/ports/NAME/ is a program for the full toolchain (mlibc,
 # C++; toolchain/, image myos-toolchain). Its .c and .cpp files link into
 # NAME.elf. Without that compiler (the plain build image) they are left out.
 TOS_CXX    := $(shell command -v x86_64-pc-terminalos-g++ 2>/dev/null)
-port_names := $(notdir $(patsubst %/,%,$(wildcard ports/*/)))
+port_names := $(notdir $(patsubst %/,%,$(wildcard userspace/ports/*/)))
 ifneq ($(TOS_CXX),)
 PORT_ELFS  := $(addprefix $(USER_BUILD)/,$(addsuffix .elf,$(port_names)))
 endif
@@ -107,7 +107,7 @@ PORT_ELFS  += $(USER_BUILD)/ICUDT78L.DAT
 endif
 # The shared C library (toolchain/ladybird/Dockerfile): the dynamic linker
 # ld.so and libc.so, for programs linked with -specs=/opt/terminalos/dynamic.specs
-# (ports/NAME/LIBS). In the RAM disk's LIB folder (/SYS/LIB or /LIB).
+# (userspace/ports/NAME/LIBS). In the RAM disk's LIB folder (/SYS/LIB or /LIB).
 TOS_DYNLIB := $(TOS_SYSROOT)/usr/lib/dynamic
 ifneq ($(wildcard $(TOS_DYNLIB)/ld.so),)
 DYN_LIBS   := $(addprefix $(USER_BUILD)/dynlib/,ld.so libc.so libdl.so libm.so libpthread.so librt.so)
@@ -123,7 +123,7 @@ ifneq ($(TOS_CXX),)
 PORT_ELFS  += $(USER_BUILD)/INTER.TTF
 endif
 PORT_FLAGS := -O2 -g0 -Wall -Wextra -Wno-unused-parameter -isystem =/usr/include/freetype2
-port_objs   = $(patsubst ports/$(1)/%,$(USER_BUILD)/ports/$(1)/%.o,$(wildcard ports/$(1)/*.c ports/$(1)/*.cpp))
+port_objs   = $(patsubst userspace/ports/$(1)/%,$(USER_BUILD)/ports/$(1)/%.o,$(wildcard userspace/ports/$(1)/*.c userspace/ports/$(1)/*.cpp))
 
 # ---- Flags ----------------------------------------------------------------
 #
@@ -386,20 +386,20 @@ tapp: $(USER_BUILD)/crt0.o $(USER_BUILD)/libc.a userspace/user.ld ## Package an 
 	@test -n "$(SRC)" || { echo "make tapp SRC=folder   (a folder with app.cfg and .c files)"; exit 1; }
 	sh scripts/mktapp.sh "$(SRC)" "$(USER_BUILD)" "$(CC) $(USER_CFLAGS)" "$(LD)" $(BUILD)/packages
 
-# Ports (ports/NAME/, the full toolchain): see PORT_RULE below.
+# Ports (userspace/ports/NAME/, the full toolchain): see PORT_RULE below.
 
-$(USER_BUILD)/ports/%.cpp.o: ports/%.cpp
+$(USER_BUILD)/ports/%.cpp.o: userspace/ports/%.cpp
 	@mkdir -p $(dir $@)
 	x86_64-pc-terminalos-g++ -std=gnu++23 $(PORT_FLAGS) -MMD -MP -c $< -o $@
 
-$(USER_BUILD)/ports/%.c.o: ports/%.c
+$(USER_BUILD)/ports/%.c.o: userspace/ports/%.c
 	@mkdir -p $(dir $@)
 	x86_64-pc-terminalos-gcc $(PORT_FLAGS) -MMD -MP -c $< -o $@
 
-# ports/NAME/LIBS: the libraries it links, as linker flags (-lfreetype -lz...).
+# userspace/ports/NAME/LIBS: the libraries it links, as linker flags (-lfreetype -lz...).
 define PORT_RULE
-$(USER_BUILD)/$(1).elf: $(call port_objs,$(1)) $(wildcard ports/$(1)/LIBS)
-	x86_64-pc-terminalos-g++ -o $$@ $(call port_objs,$(1)) $$(shell cat ports/$(1)/LIBS 2>/dev/null)
+$(USER_BUILD)/$(1).elf: $(call port_objs,$(1)) $(wildcard userspace/ports/$(1)/LIBS)
+	x86_64-pc-terminalos-g++ -o $$@ $(call port_objs,$(1)) $$(shell cat userspace/ports/$(1)/LIBS 2>/dev/null)
 	x86_64-pc-terminalos-strip $$@
 endef
 $(foreach p,$(port_names),$(eval $(call PORT_RULE,$(p))))
