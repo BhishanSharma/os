@@ -162,24 +162,24 @@ no IPI to wake an idle core (a task woken for an idle core waits for its
 next tick), mlibc programs (bash, Vim, Ladybird) still enter by `int 0x80`
 and ask the kernel for the time until the toolchain image is rebuilt.
 
-Each stage below is the *lean* version: the smallest design that gives the
-macOS-style structure, with the cuts written down. One stage per working
-session; it ends with `make test` + `make test-os` green, a USB stick, one
-laptop check, and a commit. Every stage adds its own system test to
-`tests/qemu/run_tests.py`.
+## Original implementation plan
 
-| # | Stage | Depends on | Size |
-|---|-------|-----------|------|
-| 1 | Virtual memory | 0 | M |
-| 2 | Threads, sleeping locks | 1 | M |
-| 3 | Ports (Mach IPC) | 1, 2 | M |
-| 4 | BSD layer: fds, pipes, signals, fork | 1, 3 | L |
-| 5 | Device registry (IOKit-lite) | — | S |
-| 6 | launchd | 3, 4 | S |
-| 7 | WindowServer, UI library, Dock, Terminal, Finder | 1, 3, 6 | XL |
-| 8 | App bundles and launcher | 7 | S |
-| 9 | File system with permissions (done) | 4 | L |
-| 10 | Sandbox, sleep/wake, settings | 8 | M |
+The following table records the original stage sequence, dependencies, and
+estimated implementation sizes. Stages 1?9 are complete. Stage 10 is partially
+implemented; implementation details and remaining limitations are documented above.
+
+| # | Stage | Depends on | Size | Status |
+|---|-------|-----------|------|--------|
+| 1 | Virtual memory | 0 | M | Done |
+| 2 | Threads, sleeping locks | 1 | M | Done |
+| 3 | Ports (Mach IPC) | 1, 2 | M | Done |
+| 4 | BSD layer: fds, pipes, signals, fork | 1, 3 | L | Done |
+| 5 | Device registry (IOKit-lite) | — | S | Done |
+| 6 | launchd | 3, 4 | S | Done |
+| 7 | WindowServer, UI library, Dock, Terminal, Finder | 1, 3, 6 | XL | Done |
+| 8 | App bundles and launcher | 7 | S | Done |
+| 9 | File system with permissions | 4 | L | Done |
+| 10 | Sandbox, sleep/wake, settings | 8 | M | Partial |
 
 ## 1. Virtual memory
 
