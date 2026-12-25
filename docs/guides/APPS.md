@@ -21,7 +21,7 @@ python scripts/new-app.py clock "Clock"     # makes apps/clock/ from a template
 
 Log in, and Clock is at the end of the Dock. Click it to open the window.
 `.\build.ps1 -Usb` writes the same build to a USB stick for a real PC (see
-`scripts/write-usb.ps1`).
+`scripts/usb/write-usb.ps1`).
 
 The name (`clock`) is the program's file name: 1-8 lower-case letters or
 digits, starting with a letter. Typing `clock` in Terminal also starts it.

@@ -3,7 +3,7 @@
 // Everything printed since power-on (the kernel's messages, programs' output,
 // crash reports) is in the kernel's log ring (syslog_read). Every few seconds
 // logd adds what is new to /USB/LOGS/BOOTnnnn.LOG, one file per boot; the last
-// LOGS_KEPT boots are kept. scripts/usb-logs.ps1 reads them in Windows.
+// LOGS_KEPT boots are kept. scripts/usb/usb-logs.ps1 reads them in Windows.
 //
 // Started by launchd (LAUNCHD.CFG). Without a boot stick at /USB it ends.
 #include <stdio.h>

@@ -15,7 +15,7 @@ with GuC submission off.
 | Drawing, stage 5 | shadows, round fills and copies, window pictures (blend, scale) on the GPU | new: check the log |
 
 QEMU and VirtualBox do not emulate Intel GPUs: everything here is tested on
-real hardware only, through the boot log (`/USB/LOGS`, `scripts/usb-logs.ps1`).
+real hardware only, through the boot log (`/USB/LOGS`, `scripts/usb/usb-logs.ps1`).
 In a virtual machine the driver is not used and the desktop draws on the CPU.
 
 ## Reading the boot log

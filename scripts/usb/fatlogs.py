@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Copy one folder's files out of a FAT32 partition image (read only).
 
-    python scripts/fatlogs.py <partition.img> <FOLDER> <out-dir>
+    python scripts/usb/fatlogs.py <partition.img> <FOLDER> <out-dir>
 
 usb-logs.ps1 uses it for LOGS on the Terminal OS stick, so reading the logs
 needs no Docker or mtools. Short (8.3) names only, which is what logd writes.

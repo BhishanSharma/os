@@ -31,7 +31,7 @@ There are 37 C files (17,170 lines) in `src/impl/x86_64/drivers`, plus 2,189 lin
 
 - The first commit to boot real hardware is titled "Run on a real laptop: APIC timer, local-time clock, USB, I2C touchpad". It added an APIC-timer fallback for laptops whose PIT gives no interrupts — [git:f07662b].
 - The only named machine is "Acer Aspire A325-51: AX101" — [wifi.c:62](../../../src/impl/x86_64/drivers/wifi.c). ROADMAP calls the test laptop "Alder Lake, an LPIT table … Modern Standby and no ACPI S3" — [ROADMAP.md:68-69](../../project/ROADMAP.md).
-- The real-hardware debugging channel is a boot log written to the USB stick (`/USB/LOGS`, `scripts/usb-logs.ps1`) — [GPU.md:17-19](../../systems/GPU.md); [main.c:125-158](../../../src/impl/kernel/main.c).
+- The real-hardware debugging channel is a boot log written to the USB stick (`/USB/LOGS`, `scripts/usb/usb-logs.ps1`) — [GPU.md:17-19](../../systems/GPU.md); [main.c:125-158](../../../src/impl/kernel/main.c).
 - There are zero TODO/FIXME/XXX/HACK markers in all 20,551 lines (grep count 0 per file). Debt is recorded in docs ("Cuts:" paragraphs in ROADMAP.md, KNOWN-ISSUES.md) instead — [ROADMAP.md:62-66,75-78,146-148](../../project/ROADMAP.md).
 
 ### Inferences

@@ -1,10 +1,10 @@
 # write-usb.ps1 - write dist\x86_64\terminalos.img to a USB stick, then check it.
 #
 # Usage (from the project folder; asks for administrator rights itself):
-#   .\scripts\write-usb.ps1                  the only USB stick plugged in
-#   .\scripts\write-usb.ps1 -Disk 2          that disk (see the list it prints)
-#   .\scripts\write-usb.ps1 -Yes             no question (the stick must still be the only one)
-#   .\scripts\write-usb.ps1 -AllowLarge      a disk bigger than 64 GB (careful: external SSDs)
+#   .\scripts\usb\write-usb.ps1                  the only USB stick plugged in
+#   .\scripts\usb\write-usb.ps1 -Disk 2          that disk (see the list it prints)
+#   .\scripts\usb\write-usb.ps1 -Yes             no question (the stick must still be the only one)
+#   .\scripts\usb\write-usb.ps1 -AllowLarge      a disk bigger than 64 GB (careful: external SSDs)
 #
 # Safety: only USB disks, never the disk Windows booted from, never one larger
 # than 64 GB unless -AllowLarge, and the disk number is typed to confirm.
@@ -18,7 +18,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not [IO.Path]::IsPathRooted($Image)) { $Image = Join-Path $root $Image }
 
 function Fail($msg) { Write-Host $msg -ForegroundColor Red; exit 1 }

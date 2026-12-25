@@ -2,12 +2,12 @@
 # one per boot, by logd) into .\logs, to read them in Windows.
 #
 # Usage (from the project folder; asks for administrator rights to read the stick):
-#   .\scripts\usb-logs.ps1            the only USB stick plugged in
-#   .\scripts\usb-logs.ps1 -Disk 2    that disk
+#   .\scripts\usb\usb-logs.ps1            the only USB stick plugged in
+#   .\scripts\usb\usb-logs.ps1 -Disk 2    that disk
 #
 # Windows gives the stick's partition no drive letter (it is an EFI system
 # partition), so the partition is copied raw (read only) and its files are
-# read by scripts\fatlogs.py (Python 3). Nothing is written to the stick.
+# read by scripts\usb\fatlogs.py (Python 3). Nothing is written to the stick.
 param(
     [int]$Disk = -1,
     [string]$Out = "",                         # (set when it runs itself elevated)
@@ -15,7 +15,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$root = Split-Path -Parent $PSScriptRoot
+$root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 function Fail($msg) { Write-Host $msg -ForegroundColor Red; exit 1 }
 function Step($msg) { Write-Host $msg -ForegroundColor Cyan }
 
@@ -38,7 +38,7 @@ if (-not $Out) {
     if (Test-Path $log) { Get-Content $log | Where-Object { $_ -match '^(USB|  Disk|Reading|ERROR)' } }
     if ($p.ExitCode -ne 0 -or -not (Test-Path $image)) { exit 1 }
 
-    # ---- Step 2: its LOGS folder out (scripts\fatlogs.py reads FAT32) --------
+    # ---- Step 2: its LOGS folder out (scripts\usb\fatlogs.py reads FAT32) --------
     $dest = Join-Path $root "logs"
     python (Join-Path $PSScriptRoot "fatlogs.py") $image LOGS $dest
     $code = $LASTEXITCODE

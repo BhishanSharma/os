@@ -274,7 +274,7 @@ Onboarding for app writers is good: one command (`.\build.ps1`), an app template
 - The native SDK and the full toolchain are separate. `.tapp` packages and apps compile against `userspace/include` and `userspace/lib`; C++ and POSIX ports need `myos-toolchain` and up. — [docs/guides/PACKAGES.md:67-72](../../guides/PACKAGES.md); [docs/toolchain/TOOLCHAIN.md:1-27](../../toolchain/TOOLCHAIN.md)
 - Debugging:
   - Kernel debugging is good: a panic screen with registers, `addr2line`, QEMU `-d int`, a serial mirror, gdb with `hbreak`, the QEMU monitor. [docs/getting-started/DEVELOPING.md:48-110](../../getting-started/DEVELOPING.md)
-  - User programs get crash reports (instruction and address in the log, the "quit unexpectedly" window), plus logs saved to the USB stick (`logd`, `scripts/usb-logs.ps1`). [docs/getting-started/DEVELOPING.md:76-88](../../getting-started/DEVELOPING.md)
+  - User programs get crash reports (instruction and address in the log, the "quit unexpectedly" window), plus logs saved to the USB stick (`logd`, `scripts/usb/usb-logs.ps1`). [docs/getting-started/DEVELOPING.md:76-88](../../getting-started/DEVELOPING.md)
   - There is no ptrace sysdep (absent from [sysdeps.hpp:7-118](../../../toolchain/mlibc/terminalos/include/mlibc/sysdeps.hpp)), so no gdb or strace on the OS.
   - Ladybird crash backtraces are frame-pointer walks for `addr2line`. [toolchain/ladybird/patch.py:251-253](../../../toolchain/ladybird/patch.py)
 - Editor integration: `.vscode/tasks.json` (build in Docker, problem matcher), `.editorconfig`, `.gitattributes` (LF). — [docs/getting-started/SETUP.md:70-74](../../getting-started/SETUP.md); [docs/getting-started/DEVELOPING.md:151-152](../../getting-started/DEVELOPING.md)
