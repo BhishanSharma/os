@@ -1,6 +1,6 @@
 // ui.c - drawing, widgets, and windows from the window server (see ui.h)
 //
-// Text comes from UIFONT.BIN (scripts/gen-uifont.py): glyphs pre-rendered
+// Text comes from UIFONT.BIN (scripts/generators/gen-uifont.py): glyphs pre-rendered
 // with anti-aliasing at each scale, blended onto the pixels; strings are
 // UTF-8 (the file has ASCII and a list of other characters). Shapes have
 // anti-aliased round corners (4x4 samples per edge pixel). Without the font
@@ -653,7 +653,7 @@ int ui_notify(const char *title, const char *body) {
     return 0;
 }
 
-/* ---- Icons (ICONS.BIN: scripts/gen-icons.py) ------------------------------ */
+/* ---- Icons (ICONS.BIN: scripts/generators/gen-icons.py) ------------------------------ */
 
 typedef struct __attribute__((packed)) {
     char name[16];

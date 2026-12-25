@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pre-scale the desktop's icons into ICONS.BIN.
 
-    python scripts/gen-icons.py   (needs Pillow; the output is committed)
+    python scripts/generators/gen-icons.py   (needs Pillow; the output is committed)
 
 Icons: Microsoft's Fluent UI Emoji (3D style, MIT licence) in
 infrastructure/third_party/icons, and each app's own desktop/apps/NAME/icon.png (named NAME; square,

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Pre-render the desktop's fonts into UIFONT.BIN (anti-aliased glyphs).
 
-    python scripts/gen-uifont.py   (needs Pillow; the output is committed)
+    python scripts/generators/gen-uifont.py   (needs Pillow; the output is committed)
 
 Fonts: Inter (interface) and JetBrains Mono (Terminal), both SIL OFL 1.1,
 in infrastructure/third_party/fonts. Each face is one style at one scale (1x = a 16 pixel

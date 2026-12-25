@@ -5,7 +5,7 @@ Python standard library only; run it again to regenerate them."""
 import os, random, struct, zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "..", "targets", "x86_64", "ramdisk")
+OUT = os.path.join(HERE, "..", "boot", "targets", "x86_64", "ramdisk")
 
 
 def write_png(path, w, h, pixel):

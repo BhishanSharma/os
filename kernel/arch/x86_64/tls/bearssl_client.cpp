@@ -46,7 +46,7 @@ static void build_date(unsigned *y, unsigned *m, unsigned *d) {
     *y = (unsigned)((s[7] - '0') * 1000 + (s[8] - '0') * 100 + (s[9] - '0') * 10 + (s[10] - '0'));
 }
 
-/* Trust store generated from the system CA bundle by scripts/gen-trust-anchors.sh. */
+/* Trust store generated from the system CA bundle by scripts/generators/gen-trust-anchors.sh. */
 extern "C" const br_x509_trust_anchor *const tls_trust_anchors;
 extern "C" const size_t tls_trust_anchors_num;
 

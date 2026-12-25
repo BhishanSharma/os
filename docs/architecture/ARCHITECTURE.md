@@ -65,7 +65,7 @@ so before paging it refers to kernel symbols as `PHYS(symbol)`.
 3. `init_keyboard()`, `timer_init()` (PIT at 100 Hz). (`memory_init()` already ran in step 0:
    it copies the usable-RAM regions from the multiboot2 memory map, and the heap is placed in the
    largest one.)
-4. `paging_init()` builds the kernel's own page tables (the kernel image at `KERNEL_VMA`; in the direct map all RAM and ACPI memory, the page tables, the heap, the first MiB, and the registered ranges: framebuffer, boot modules, the multiboot information) and switches to them. The lower half is now empty: it belongs to programs. With a framebuffer, `fbcon_init()` then starts the console (`lib/fbcon.c`, font from `scripts/gen-font.py`). Then `heap_init()`.
+4. `paging_init()` builds the kernel's own page tables (the kernel image at `KERNEL_VMA`; in the direct map all RAM and ACPI memory, the page tables, the heap, the first MiB, and the registered ranges: framebuffer, boot modules, the multiboot information) and switches to them. The lower half is now empty: it belongs to programs. With a framebuffer, `fbcon_init()` then starts the console (`lib/fbcon.c`, font from `scripts/generators/gen-font.py`). Then `heap_init()`.
 5. `expand_scrollback()`: grows the scrollback buffer to 2000 lines.
 6. `nic_probe_init()`: RTL8139 or RTL8168; installs its IRQ handler if it has a PIC line.
 7. `mount_filesystem()`: FAT32 from the ATA disk if `ata_init()` finds one with a FAT32 volume,
