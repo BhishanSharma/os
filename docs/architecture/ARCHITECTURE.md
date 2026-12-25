@@ -3,30 +3,56 @@
 ## Source layout
 
 ```text
-buildenv/Dockerfile            Build container (cross-gcc, nasm, grub, xorriso)
+infrastructure/
+  docker/                      Build container (cross-gcc, nasm, grub, xorriso)
+  firmware/                    Firmware components
+  third_party/                 Vendored dependencies
+  gpu/                         GPU shader sources
+
 Makefile                       Build system (`make help`)
 build.ps1                      Windows one-shot: build + disk + QEMU
-scripts/                       Build and utility scripts
-userspace/                          User programs (ring 3): crt0, linker script, C library, programs/
+
+scripts/
+  build/                       Build and image-generation scripts
+  dependencies/                External dependency setup
+  development/                 Developer utilities
+  generators/                  Generated source/assets
+  usb/                         USB utilities
+
+userspace/
+  include/                     Public userspace headers
+  lib/                         C library
+  programs/                    Command-line programs
+  ports/                       Diagnostic ports
+
+desktop/
+  apps/                        Desktop applications
 
 kernel/
   include/                     Public kernel headers
-    core/  drivers/  lib/  sys/
-  core/                        Kernel implementation
-    main.c                     kernel_main(): initialises everything, starts the shell
+    core/ drivers/ lib/ sys/
+  core/                        Shared kernel implementation
   arch/x86_64/
-    boot/                      header.asm (Multiboot2), main.asm (32->64 bit), main64.asm
+    boot/                      Early boot and CPU mode transition
     core/                      GDT, IDT, exceptions, interrupt stubs
-    drivers/                   Architecture-specific drivers
+    drivers/                   Hardware drivers
     lib/                       Low-level libraries and port I/O
+    net/                       Architecture-specific networking
     sys/                       Architecture-specific system code
+    tls/                       TLS trust anchors
 
 boot/
-  uefi/                        Terminal OS's own 64-bit UEFI loader
+  uefi/                        UEFI loader
   targets/x86_64/
     linker.ld                  Kernel linker script
     iso/                       GRUB ISO configuration
-    ramdisk/                   Files copied into the RAM disk image
+    ramdisk/                   RAM disk contents
+
+design/                        Design tokens
+examples/                      Sample applications
+tests/                         Automated tests
+toolchain/                     Cross-compilation and external build tooling
+docs/                          Project documentation
 ```
 
 Headers live in `kernel/include`, implementations in `kernel/core` and
