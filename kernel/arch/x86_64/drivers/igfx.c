@@ -854,7 +854,7 @@ void igfx_copy_failed(void) {
 }
 
 /* ---- The render engine (GPU driver stages 2-3: shaders) ---------------------
- * The desktop's effects run as shaders (gpu/shaders.cl, compiled by Intel's
+ * The desktop's effects run as shaders (infrastructure/gpu/shaders.cl, compiled by Intel's
  * compiler into drivers/gpu_shaders.h) on the render engine in its GPGPU
  * pipeline: PIPELINE_SELECT, STATE_BASE_ADDRESS (the code at VA_CODE, the
  * interface descriptors at VA_STATE), MEDIA_VFE_STATE, then per pass a

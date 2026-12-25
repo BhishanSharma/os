@@ -1,7 +1,7 @@
 // shaders.cl - the GPU's programs for the desktop (docs/GPU.md).
 //
 // Compiled by Intel's offline compiler (ocloc, toolchain/gpu) for Gen12 (Xe-LP)
-// into src/intf/drivers/gpu_shaders.h, which the kernel's driver (igfx.c) runs on the render
+// into kernel/include/drivers/gpu_shaders.h, which the kernel's driver (igfx.c) runs on the render
 // engine. Each kernel takes no arguments (no payload to lay out): its
 // parameters are a 64-byte block at PARAMS + 64 * job, where job is the
 // thread group's z. A thread (SIMD16) handles 16 pixels of one row: x =

@@ -286,7 +286,7 @@ Onboarding for app writers is good: one command (`.\build.ps1`), an app template
   - SHELL.md says `tree` is "one level, no recursion yet", while the `help` text says "a folder and everything in it". — [docs/guides/SHELL.md:72](../../guides/SHELL.md); [src/impl/x86_64/sys/shell.c:203](../../../src/impl/x86_64/sys/shell.c)
   - APPS.md says MOVE events arrive "while over the window", but the server sends them only during a left-button drag (section 3).
   - SETUP.md does not mention the toolchain image chain at all; that is only in TOOLCHAIN.md and build.ps1.
-- Generated binaries are committed (`targets/x86_64/ramdisk/UIFONT.BIN` 4.4 MB, `ICONS.BIN` 3.9 MB, `ax101.fw` 1.5 MB, `src/intf/drivers/gpu_shaders.h` 3,929 lines), and contributors must regenerate them ("commit ICONS.BIN with it"). — `git ls-files` sizes; [docs/guides/APPS.md:213-222](../../guides/APPS.md)
+- Generated binaries are committed (`targets/x86_64/ramdisk/UIFONT.BIN` 4.4 MB, `ICONS.BIN` 3.9 MB, `ax101.fw` 1.5 MB, `kernel/include/drivers/gpu_shaders.h` 3,929 lines), and contributors must regenerate them ("commit ICONS.BIN with it"). — `git ls-files` sizes; [docs/guides/APPS.md:213-222](../../guides/APPS.md)
 
 ### Inferences
 - C12 is about 4 out of 10. For a newcomer writing a GUI app this is better than most hobby OSes (template, example, packaging, a test for apps). It falls short of SerenityOS/Haiku/Redox on POSIX completeness of the default SDK, on-target debugging, cross-platform host support, and reproducible, quickly obtainable toolchains (prebuilt toolchain images or a downloadable SDK would remove the hour-long first build).

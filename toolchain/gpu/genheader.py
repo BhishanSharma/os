@@ -26,7 +26,7 @@ for block in re.split(r'\n  - name:\s+', info)[1:]:
     kernels.append((name, secs['.text.' + name], grf))
 
 with open(sys.argv[2], 'w', newline='\n') as f:
-    f.write('/* shaders.h - made by toolchain/gpu/build.sh from gpu/shaders.cl: do not edit.\n'
+    f.write('/* shaders.h - made by toolchain/gpu/build.sh from infrastructure/gpu/shaders.cl: do not edit.\n'
             ' * Gen12 (Xe-LP) machine code from Intel\'s compiler (ocloc), SIMD16. */\n')
     f.write('#ifndef GPU_SHADERS_H\n#define GPU_SHADERS_H\n\n#include <stdint.h>\n\n')
     f.write('enum { ' + ', '.join(f'GPU_{n.upper()}' for n, _, _ in kernels) + ', GPU_KERNELS };\n\n')

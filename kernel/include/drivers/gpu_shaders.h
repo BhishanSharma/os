@@ -1,4 +1,4 @@
-/* shaders.h - made by toolchain/gpu/build.sh from gpu/shaders.cl: do not edit.
+/* shaders.h - made by toolchain/gpu/build.sh from infrastructure/gpu/shaders.cl: do not edit.
  * Gen12 (Xe-LP) machine code from Intel's compiler (ocloc), SIMD16. */
 #ifndef GPU_SHADERS_H
 #define GPU_SHADERS_H

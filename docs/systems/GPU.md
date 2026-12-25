@@ -37,9 +37,9 @@ exactly as before.
 
 ## Shaders
 
-`gpu/shaders.cl` is OpenCL C, compiled by Intel's own compiler (ocloc, the
+`infrastructure/gpu/shaders.cl` is OpenCL C, compiled by Intel's own compiler (ocloc, the
 Intel Graphics Compiler) into Gen12 machine code, written into
-`src/intf/drivers/gpu_shaders.h` (in the repository: building the OS needs no
+`kernel/include/drivers/gpu_shaders.h` (in the repository: building the OS needs no
 GPU compiler). To change them:
 
 ```powershell

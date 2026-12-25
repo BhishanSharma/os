@@ -13,7 +13,7 @@ void igfx_engines_probe(void);   /* the render and blitter engines' state, into 
 int igfx_blitter_test(void);      /* step 2: one command on the blitter (into the log) -> 0 if it ran */
 int igfx_render_test(void);       /* GPU driver stage 1: one command on the render engine (into the log) */
 const char *igfx_render_status(void);
-/* GPU driver stages 2-3: shaders on the render engine (gpu/shaders.cl), each
+/* GPU driver stages 2-3: shaders on the render engine (infrastructure/gpu/shaders.cl), each
  * checked against the CPU at boot (into the log). -> 0: the desktop may use them. */
 int igfx_gpu_init(void);
 int igfx_gpu_ready(void);
